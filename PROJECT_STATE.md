@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-11-27 13:33 IST
 - **Current Design System:** v2 (B2B SaaS Redesign on branch `ui-redesign`)
-- **Current Checkpoint:** CP6 complete (Receiver /r/<token> 480px mobile-first redesign, stacked buttons, locked state)
+- **Current Checkpoint:** CP7 complete (`frontend/styleguide.html`, `tests/test_ui_static.py`, `tests/test_design_tokens.py` — 35/35 pytest passing)
 - **Git Branch:** `ui-redesign`
 
 ## File Map

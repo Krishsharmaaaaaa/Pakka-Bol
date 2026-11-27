@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pakka Bol — Design Reference (Not Part of Product Flow)</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="main-area" style="max-width: 1160px; margin-inline: auto;">
+    <div class="pb-banner pb-banner-warning">
+      <svg class="pb-icon" width="18" height="18" aria-hidden="true"><use href="/static/icons.svg#info"></use></svg>
+      <div class="pb-banner-body">
+        <div class="pb-banner-title">Design reference, not part of the product flow</div>
+        <div>Static examples of Pakka Bol v2 tokens, components, Devanagari scaling, and voice UI states. All sample names and numbers below are illustrative examples only.</div>
+      </div>
+    </div>
+
+    <div class="page-header">
+      <div>
+        <h1>Pakka Bol UI Style Guide</h1>
+        <p class="page-subtitle">Design reference, not part of the product flow · Static token &amp; component sheet</p>
+      </div>
+    </div>
+
+    <section class="pb-card">
+      <h2 class="pb-h2" style="margin-bottom: 12px;">Typography &amp; Devanagari Pairing</h2>
+      <p style="font-size: 14px;">14px pairing: <strong>Ramesh Traders</strong> / <strong lang="hi">रमेश ट्रेडर्स</strong> · <span class="tabular">₹12,000</span> · Challan <span class="tabular">104</span></p>
+      <p style="font-size: 16px; margin-bottom: 0;">16px pairing: <strong>Sharma Traders</strong> / <strong lang="hi">शर्मा ट्रेडर्स</strong> · <span class="tabular">₹86,000</span> · <span class="tabular">200 cartons</span></p>
+    </section>
+
+    <section class="pb-card">
+      <h2 class="pb-h2" style="margin-bottom: 12px;">Buttons, Status Badges &amp; Provenance Chips</h2>
+      <div class="btn-row" style="margin-bottom: 16px;">
+        <button type="button" class="pb-btn pb-btn-primary">
+          <svg class="pb-icon" width="18" height="18" aria-hidden="true"><use href="/static/icons.svg#mic"></use></svg>
+          <span>Speak a delivery</span>
+        </button>
+        <button type="button" class="pb-btn pb-btn-secondary">
+          <svg class="pb-icon" width="18" height="18" aria-hidden="true"><use href="/static/icons.svg#keyboard"></use></svg>
+          <span>Type instead</span>
+        </button>
+        <button type="button" class="pb-btn pb-btn-ghost">View all</button>
+        <button type="button" class="pb-icon-btn" aria-label="Edit example">
+          <svg class="pb-icon" width="20" height="20" aria-hidden="true"><use href="/static/icons.svg#pencil"></use></svg>
+        </button>
+      </div>
+
+      <div class="btn-row" style="margin-bottom: 16px;">
+        <span class="pb-badge pb-badge-pending">
+          <svg class="pb-icon" width="14" height="14" aria-hidden="true"><use href="/static/icons.svg#clock"></use></svg>
+          <span>Awaiting receiver</span>
+        </span>
+        <span class="pb-badge pb-badge-ok">
+          <svg class="pb-icon" width="14" height="14" aria-hidden="true"><use href="/static/icons.svg#check-circle"></use></svg>
+          <span>Receiver confirmed</span>
+        </span>
+        <span class="pb-badge pb-badge-diff">
+          <svg class="pb-icon" width="14" height="14" aria-hidden="true"><use href="/static/icons.svg#alert-triangle"></use></svg>
+          <span>Difference reported</span>
+        </span>
+        <span class="pb-badge">
+          <svg class="pb-icon" width="14" height="14" aria-hidden="true"><use href="/static/icons.svg#info"></use></svg>
+          <span>Voided</span>
+        </span>
+      </div>
+
+      <div class="btn-row">
+        <span class="pb-chip pb-chip-heard">Heard</span>
+        <span class="pb-chip pb-chip-pending">Check spelling</span>
+        <span class="pb-chip pb-chip-pending">Check</span>
+        <span class="pb-chip pb-chip-pending">Missing</span>
+        <span class="pb-chip">Edited</span>
+        <span class="pb-chip">Default</span>
+        <span class="pb-chip pb-chip-error">Error</span>
+      </div>
+    </section>
+
+    <section class="pb-card">
+      <h2 class="pb-h2" style="margin-bottom: 12px;">Voice States (Static Reference Examples)</h2>
+      <div class="statements-grid">
+        <div class="pb-card pb-card-compact mic-stage" style="margin-bottom: 0;">
+          <div class="mic-ring-wrap">
+            <span class="mic-hero-btn" aria-hidden="true">
+              <svg class="pb-icon" width="40" height="40"><use href="/static/icons.svg#mic"></use></svg>
+            </span>
+          </div>
+          <div class="pb-h2">Ready: Tap to speak</div>
+          <p class="pb-muted" style="font-size: 14px; margin: 4px 0 0;">Say the customer, quantity, amount and challan number.</p>
+        </div>
+
+        <div class="pb-card pb-card-compact mic-stage" style="margin-bottom: 0;">
+          <div class="mic-ring-wrap">
+            <span class="pulse-ring" aria-hidden="true"></span>
+            <span class="mic-hero-btn is-listening" aria-hidden="true">
+              <svg class="pb-icon" width="40" height="40"><use href="/static/icons.svg#stop"></use></svg>
+            </span>
+          </div>
+          <div class="pb-h2">Listening… speak now</div>
+          <p class="pb-muted" style="font-size: 14px; margin: 4px 0 0;">Tap to stop (example active listening state)</p>
+        </div>
+
+        <div class="pb-card pb-card-compact mic-stage" style="margin-bottom: 0;">
+          <div class="spinner-ring" aria-hidden="true"></div>
+          <div class="pb-h2">Processing: Understanding what you said…</div>
+        </div>
+
+        <div class="pb-card pb-card-compact" style="margin-bottom: 0; background: var(--pb-brand-tint); border-color: var(--pb-brand-border);">
+          <div class="pb-h2">Asking missing: Amount kitna hai?</div>
+          <p class="pb-muted" style="font-size: 14px; margin: 4px 0 0;">Say just the amount, or type it. (Example question state)</p>
+        </div>
+
+        <div class="pb-card pb-card-compact" style="margin-bottom: 0; background: var(--pb-surface-2);">
+          <div class="pb-section-head" style="margin-bottom: 8px;">
+            <h3 class="pb-h3">Check before saving</h3>
+            <span class="pb-icon-btn" aria-hidden="true">
+              <svg class="pb-icon" width="20" height="20"><use href="/static/icons.svg#volume"></use></svg>
+            </span>
+          </div>
+          <p style="font-size: 18px; font-weight: 500;">Example: Ramesh Traders, 20 boxes, 12,000 rupees, challan number 104. Kya ye sahi hai?</p>
+          <div class="btn-row">
+            <button type="button" class="pb-btn pb-btn-primary">Haan, sahi hai</button>
+            <button type="button" class="pb-btn pb-btn-secondary">Nahi, badlo</button>
+          </div>
+        </div>
+
+        <div class="pb-card pb-card-compact" style="margin-bottom: 0;">
+          <div class="pb-banner pb-banner-success" style="margin-bottom: 8px;">
+            <svg class="pb-icon" width="18" height="18" aria-hidden="true"><use href="/static/icons.svg#check-circle"></use></svg>
+            <div class="pb-banner-body">
+              <div class="pb-banner-title">Saved — awaiting receiver (Example)</div>
+              <div>Example link: http://localhost:8000/r/example-token</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="pb-h3" style="margin: 20px 0 10px;">Failure Recovery Banners</h3>
+      <div class="pb-banner pb-banner-error">
+        <svg class="pb-icon" width="18" height="18" aria-hidden="true"><use href="/static/icons.svg#alert-triangle"></use></svg>
+        <div class="pb-banner-body">
+          <div class="pb-banner-title">No speech</div>
+          <div>We didn't hear anything. Tap the mic and try again.</div>
+        </div>
+      </div>
+      <div class="pb-banner pb-banner-error">
+        <svg class="pb-icon" width="18" height="18" aria-hidden="true"><use href="/static/icons.svg#alert-triangle"></use></svg>
+        <div class="pb-banner-body">
+          <div class="pb-banner-title">Microphone blocked</div>
+          <div>The microphone is blocked. Allow microphone access in your browser's site settings, or type instead.</div>
+        </div>
+      </div>
+      <div class="pb-banner pb-banner-error" style="margin-bottom: 0;">
+        <svg class="pb-icon" width="18" height="18" aria-hidden="true"><use href="/static/icons.svg#alert-triangle"></use></svg>
+        <div class="pb-banner-body">
+          <div class="pb-banner-title">Network or unsupported browser</div>
+          <div>Speech recognition needs an internet connection in this browser. Use Chrome or Edge, or type instead.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
