@@ -221,17 +221,28 @@ def api_get_delivery(delivery_id: int) -> dict:
 
 
 @app.get("/api/summary")
-def api_summary() -> dict[str, int]:
+def api_summary(
+    include_demo: bool = Query(default=False),
+) -> dict[str, int]:
     conn = get_connection()
     try:
-        rows = conn.execute(
-            """
-            SELECT status, COUNT(*) AS cnt
-            FROM deliveries
-            WHERE input_mode != 'seed'
-            GROUP BY status
-            """
-        ).fetchall()
+        if include_demo:
+            rows = conn.execute(
+                """
+                SELECT status, COUNT(*) AS cnt
+                FROM deliveries
+                GROUP BY status
+                """
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT status, COUNT(*) AS cnt
+                FROM deliveries
+                WHERE input_mode != 'seed'
+                GROUP BY status
+                """
+            ).fetchall()
         counts = {
             "total": 0,
             "awaiting_receiver": 0,
