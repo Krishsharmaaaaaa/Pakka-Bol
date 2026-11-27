@@ -46,10 +46,7 @@
   }
 
   function hasSynthesisVoice() {
-    if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance === "undefined") {
-      return false;
-    }
-    return true;
+    return Boolean(window.speechSynthesis && typeof window.SpeechSynthesisUtterance !== "undefined");
   }
 
   function pickHindiOrDefaultVoice() {
@@ -102,7 +99,6 @@
       utt.rate = 0.98;
       utt.onend = finish;
       utt.onerror = finish;
-      // Guard against onend never firing in some browsers
       activeSpeakTimer = setTimeout(finish, 8000);
       window.speechSynthesis.speak(utt);
       return true;
@@ -118,51 +114,38 @@
         code: code,
         fatalToVoice: true,
         message:
-          "Microphone permission denied. Click the lock/camera icon in your browser address bar to allow the mic, or use Type instead below.",
+          "The microphone is blocked. Allow microphone access in your browser's site settings, or type instead.",
       };
     }
-    if (code === "audio-capture") {
-      return {
-        code: code,
-        fatalToVoice: true,
-        message: "No working microphone found. Switched to typed fallback.",
-      };
-    }
-    if (code === "network") {
+    if (code === "audio-capture" || code === "network" || code === "unsupported") {
       return {
         code: code,
         fatalToVoice: true,
         message:
-          "Browser speech recognition requires an internet connection and could not reach the speech service. Switched to typed fallback.",
+          "Speech recognition needs an internet connection in this browser. Use Chrome or Edge, or type instead.",
       };
     }
     if (code === "no-speech" || code === "aborted") {
       return {
         code: "no-speech",
         fatalToVoice: false,
-        message: "Awaaz saaf nahi aayi, dobara boliye.",
+        message: "We didn't hear anything. Tap the mic and try again.",
       };
     }
     return {
       code: code || "unknown",
       fatalToVoice: false,
-      message: "Speech recognition could not complete (" + (code || "error") + "). Dobara boliye ya type karein.",
+      message: "We didn't hear anything. Tap the mic and try again.",
     };
   }
 
   function listenOnce(opts) {
     var Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      opts.onError({
-        code: "unsupported",
-        fatalToVoice: true,
-        message:
-          "Speech recognition is not supported in this browser (Chrome/Edge recommended). Use Type instead below.",
-      });
+      opts.onError(mapSpeechError("unsupported"));
       return;
     }
 
-    // Cancel any ongoing TTS before opening the mic
     if (window.speechSynthesis) {
       try {
         window.speechSynthesis.cancel();
@@ -191,7 +174,6 @@
       }
     }
 
-    // 6-second silence guard
     activeSilenceTimer = setTimeout(function () {
       if (settled) return;
       settled = true;
@@ -215,7 +197,6 @@
           interimText += chunk;
         }
       }
-      // Reset silence timer when speech arrives
       clearTimers();
       activeSilenceTimer = setTimeout(function () {
         if (settled) return;
@@ -228,7 +209,7 @@
       }, 6000);
 
       if (typeof opts.onInterim === "function") {
-        opts.onInterim((finalText + " " + interimText).trim());
+        opts.onInterim(finalText, interimText);
       }
     };
 
@@ -277,52 +258,29 @@
     }
   }
 
-  function el(tag, attrs, children) {
-    var node = document.createElement(tag);
-    if (attrs) {
-      Object.keys(attrs).forEach(function (k) {
-        var v = attrs[k];
-        if (k === "className") node.className = v;
-        else if (k === "textContent") node.textContent = v;
-        else if (k === "hidden") node.hidden = Boolean(v);
-        else if (k === "disabled") node.disabled = Boolean(v);
-        else if (k.indexOf("on") === 0 && typeof v === "function") {
-          node.addEventListener(k.slice(2).toLowerCase(), v);
-        } else if (v !== null && v !== undefined) {
-          node.setAttribute(k, String(v));
-        }
-      });
-    }
-    if (children !== undefined && children !== null) {
-      var list = Array.isArray(children) ? children : [children];
-      list.forEach(function (c) {
-        if (c === null || c === undefined) return;
-        if (typeof c === "string" || typeof c === "number") {
-          node.appendChild(document.createTextNode(String(c)));
-        } else {
-          node.appendChild(c);
-        }
-      });
-    }
-    return node;
-  }
-
   function mountSupplierFlow(container, deps) {
     stopAll();
+    var UI = window.PakkaUI;
+    var el = UI.el;
+    var clearEl = UI.clearEl;
 
     var speechAvailable = Boolean(getSpeechRecognitionCtor());
     var localState = {
       phase: "READY", // READY, LISTENING, PROCESSING, ASKING_MISSING, READBACK, LISTENING_FOR_CONFIRMATION, CONFIRMED, SAVING, SAVED, FAILED
       transcript: "",
+      interimTranscript: "",
+      hasParsedOnce: false,
       inputMode: speechAvailable ? "voice" : "typed",
       fields: {
         customer: "",
         item: "",
         quantity: "",
-        unit: "boxes",
+        unit: "",
         amount: "",
         challan_number: "",
       },
+      editedFields: {},
+      fieldErrors: {},
       missing: [],
       needsCheck: [],
       readbackText: "",
@@ -336,24 +294,18 @@
       ttsAvailable: hasSynthesisVoice(),
     };
 
-    var STATE_DISPLAY = {
-      READY: "Ready",
-      LISTENING: "Listening",
-      PROCESSING: "Processing",
-      ASKING_MISSING: "Needs correction",
-      READBACK: "Awaiting confirmation",
-      LISTENING_FOR_CONFIRMATION: "Awaiting confirmation",
-      CONFIRMED: "Saving",
-      SAVING: "Saving",
-      SAVED: "Saved",
-      FAILED: "Failed",
-    };
-
     var MISSING_PROMPTS = {
       amount: "Amount kitna hai?",
       challan_number: "Challan number kya hai?",
       customer: "Customer ka naam kya hai?",
       quantity: "Quantity aur unit kya hai?",
+    };
+
+    var MISSING_SUBS = {
+      amount: "Say just the amount, or type it.",
+      challan_number: "Say just the challan number, or type it.",
+      customer: "Say the customer or shop name, or type it.",
+      quantity: "Say the quantity and unit, or edit on the right.",
     };
 
     function getMissingFields() {
@@ -375,6 +327,24 @@
       return parts.join(", ") + ". Kya ye sahi hai?";
     }
 
+    function currentStepperIndex() {
+      if (
+        localState.phase === "CONFIRMED" ||
+        localState.phase === "SAVING" ||
+        localState.phase === "SAVED"
+      ) {
+        return 2;
+      }
+      if (
+        localState.phase === "ASKING_MISSING" ||
+        localState.phase === "READBACK" ||
+        localState.phase === "LISTENING_FOR_CONFIRMATION"
+      ) {
+        return 1;
+      }
+      return 0;
+    }
+
     function afterReadbackSpeak(text, thenListenFn) {
       localState.readbackText = text;
       render();
@@ -388,6 +358,7 @@
     function handleVoiceFailure(errObj) {
       localState.voiceFailCount += 1;
       localState.errorMsg = errObj.message;
+      localState.interimTranscript = "";
       if (errObj.fatalToVoice || localState.voiceFailCount >= 2) {
         localState.showTypedPanel = true;
         if (localState.inputMode === "voice") {
@@ -409,17 +380,30 @@
     function startInitialListening() {
       stopAll();
       localState.errorMsg = "";
+      localState.fieldErrors = {};
+      localState.interimTranscript = "";
       localState.phase = "LISTENING";
       localState.inputMode = "voice";
+      deps.announce("Listening for delivery details");
       render();
+
       listenOnce({
-        onInterim: function (txt) {
-          localState.transcript = txt;
+        onInterim: function (finalTxt, interimTxt) {
+          localState.interimTranscript = (finalTxt + " " + interimTxt).trim();
           var box = document.getElementById("live-transcript-box");
-          if (box) box.textContent = txt;
+          if (box) {
+            clearEl(box);
+            if (finalTxt) {
+              box.appendChild(el("span", { textContent: finalTxt + (interimTxt ? " " : "") }));
+            }
+            if (interimTxt) {
+              box.appendChild(el("span", { className: "pb-muted", textContent: interimTxt }));
+            }
+          }
         },
         onResult: function (finalTxt) {
           localState.transcript = finalTxt;
+          localState.interimTranscript = "";
           localState.voiceFailCount = 0;
           processFullTranscript(finalTxt, "voice");
         },
@@ -430,8 +414,10 @@
     async function processFullTranscript(text, mode) {
       localState.phase = "PROCESSING";
       localState.errorMsg = "";
+      localState.fieldErrors = {};
       localState.inputMode = mode;
       localState.transcript = text;
+      deps.announce("Understanding what you said");
       render();
 
       try {
@@ -441,15 +427,17 @@
           body: JSON.stringify({ text: text }),
         });
 
+        localState.hasParsedOnce = true;
         var f = parsed.fields || {};
         localState.fields = {
           customer: f.customer || "",
           item: f.item || f.unit || "",
           quantity: f.quantity !== null && f.quantity !== undefined ? String(f.quantity) : "",
-          unit: f.unit || "boxes",
+          unit: f.unit || "",
           amount: f.amount !== null && f.amount !== undefined ? String(f.amount) : "",
           challan_number: f.challan_number || "",
         };
+        localState.editedFields = {};
         localState.missing = parsed.missing || getMissingFields();
         localState.needsCheck = parsed.needs_check || [];
         localState.readbackText = parsed.readback_text || "";
@@ -472,6 +460,7 @@
         localState.phase = "ASKING_MISSING";
         var promptText = MISSING_PROMPTS[nextField] || (nextField + " kya hai?");
         localState.readbackText = promptText;
+        deps.announce(promptText);
         render();
 
         if (allowVoicePrompt && speechAvailable && localState.voiceFailCount < 2) {
@@ -484,10 +473,10 @@
         return;
       }
 
-      // Complete -> Readback & Confirm
       localState.askingField = null;
       localState.phase = "READBACK";
       var rb = buildClientReadback();
+      deps.announce("Check before saving: " + rb);
       if (allowVoicePrompt && speechAvailable && localState.voiceFailCount < 2) {
         afterReadbackSpeak(rb, startConfirmationListening);
       } else {
@@ -499,40 +488,26 @@
     function listenForMissingField(fieldName) {
       if (localState.phase !== "ASKING_MISSING") return;
       listenOnce({
-        onInterim: function (txt) {
+        onInterim: function (finalTxt, interimTxt) {
           var box = document.getElementById("live-transcript-box");
-          if (box) box.textContent = localState.transcript + " | " + txt;
+          if (box) box.textContent = localState.transcript + " | " + (finalTxt + " " + interimTxt).trim();
         },
         onResult: async function (answer) {
           localState.transcript = (localState.transcript ? localState.transcript + ". " : "") + answer;
-          // Construct an edit or contextual parse
-          if (fieldName === "amount") {
+          if (fieldName === "amount" || fieldName === "challan_number") {
+            var prefix = fieldName === "amount" ? "amount " : "challan ";
             var res = await deps.apiFetch("/api/interpret-reply", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                text: "amount " + answer + " karo",
+                text: prefix + answer + " karo",
                 fields: localState.fields,
                 context: "supplier_confirm",
               }),
             });
-            if (res.intent === "edit" && res.fields.amount) {
-              localState.fields.amount = String(res.fields.amount);
-              advanceAfterExtraction(true);
-              return;
-            }
-          } else if (fieldName === "challan_number") {
-            var resC = await deps.apiFetch("/api/interpret-reply", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                text: "challan " + answer + " karo",
-                fields: localState.fields,
-                context: "supplier_confirm",
-              }),
-            });
-            if (resC.intent === "edit" && resC.fields.challan_number) {
-              localState.fields.challan_number = String(resC.fields.challan_number);
+            if (res.intent === "edit" && res.fields[fieldName]) {
+              localState.fields[fieldName] = String(res.fields[fieldName]);
+              localState.editedFields[fieldName] = true;
               advanceAfterExtraction(true);
               return;
             }
@@ -562,7 +537,7 @@
           }
 
           localState.voiceFailCount += 1;
-          localState.errorMsg = "Could not parse " + fieldName + " from voice. Please tap the field to edit.";
+          localState.errorMsg = "Could not extract " + fieldName + " from speech. Edit it on the right or type it.";
           localState.showTypedPanel = true;
           render();
         },
@@ -574,12 +549,13 @@
       if (localState.phase !== "READBACK" && localState.phase !== "LISTENING_FOR_CONFIRMATION") return;
       localState.phase = "LISTENING_FOR_CONFIRMATION";
       localState.errorMsg = "";
+      deps.announce("Listening for your reply");
       render();
 
       listenOnce({
-        onInterim: function (txt) {
+        onInterim: function (finalTxt, interimTxt) {
           var box = document.getElementById("live-transcript-box");
-          if (box) box.textContent = localState.transcript + " -> " + txt;
+          if (box) box.textContent = localState.transcript + " -> " + (finalTxt + " " + interimTxt).trim();
         },
         onResult: function (replyText) {
           handleConfirmReply(replyText);
@@ -621,6 +597,9 @@
           localState.fields.unit = nf.unit || localState.fields.unit;
           localState.fields.amount = nf.amount !== null && nf.amount !== undefined ? String(nf.amount) : "";
           localState.fields.challan_number = nf.challan_number || "";
+          if (res.changed_field) {
+            localState.editedFields[res.changed_field] = true;
+          }
           localState.unclearConfirmCount = 0;
           localState.phase = "READBACK";
           var updatedRb = res.readback_text || buildClientReadback();
@@ -642,15 +621,14 @@
         }
         if (res.intent === "reject") {
           localState.phase = "READBACK";
-          localState.errorMsg = "Bolkar batayein kya badalna hai (e.g. 'quantity 22 karo') ya neeche field tap karein.";
+          localState.errorMsg = "Say what to change (for example: 'quantity 22 karo') or edit a row on the right.";
           render();
           return;
         }
 
-        // Unknown reply
         localState.unclearConfirmCount += 1;
         localState.phase = "READBACK";
-        localState.errorMsg = "Samajh nahi aaya. Haan bolein, edit batayein, ya button dabayein.";
+        localState.errorMsg = "Reply not understood. Say haan, say an edit, or use the buttons below.";
         render();
       } catch (err) {
         localState.phase = "READBACK";
@@ -661,8 +639,12 @@
 
     async function saveDelivery() {
       var missing = getMissingFields();
+      localState.fieldErrors = {};
       if (missing.length > 0) {
-        localState.errorMsg = "Missing required fields: " + missing.join(", ");
+        missing.forEach(function (m) {
+          localState.fieldErrors[m] = "Required before saving.";
+        });
+        localState.errorMsg = "Please fill missing details before saving: " + missing.join(", ");
         localState.phase = "ASKING_MISSING";
         render();
         return;
@@ -686,14 +668,27 @@
           input_mode: localState.inputMode,
         };
 
-        var saved = await deps.apiFetch("/api/deliveries", {
+        var resp = await fetch("/api/deliveries", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        var data = null;
+        try {
+          data = await resp.json();
+        } catch (_e) {
+          data = null;
+        }
+        if (!resp.ok) {
+          if (data && data.field) {
+            localState.fieldErrors[data.field] = data.error || "Invalid value.";
+          }
+          throw new Error((data && data.error) || "Could not save delivery.");
+        }
 
-        localState.savedRecord = saved;
+        localState.savedRecord = data;
         localState.phase = "SAVED";
+        deps.announce("Saved awaiting receiver");
         render();
         speak("Delivery save ho gayi. Link bhejiye.");
       } catch (err) {
@@ -707,15 +702,19 @@
       stopAll();
       localState.phase = "READY";
       localState.transcript = "";
+      localState.interimTranscript = "";
+      localState.hasParsedOnce = false;
       localState.inputMode = speechAvailable ? "voice" : "typed";
       localState.fields = {
         customer: "",
         item: "",
         quantity: "",
-        unit: "boxes",
+        unit: "",
         amount: "",
         challan_number: "",
       };
+      localState.editedFields = {};
+      localState.fieldErrors = {};
       localState.missing = [];
       localState.needsCheck = [];
       localState.readbackText = "";
@@ -731,397 +730,538 @@
       }
     }
 
+    function renderStepper() {
+      var activeIdx = currentStepperIndex();
+      var names = ["Speak", "Check", "Save"];
+      var items = names.map(function (name, idx) {
+        var cls = "pb-step";
+        if (idx < activeIdx || (idx === 2 && localState.phase === "SAVED")) {
+          cls += " is-done";
+        } else if (idx === activeIdx) {
+          cls += " is-active";
+        }
+        var attrs = { className: cls };
+        if (idx === activeIdx) attrs["aria-current"] = "step";
+        return el("div", attrs, [
+          el("span", { className: "pb-step-num", textContent: String(idx + 1) }),
+          el("span", { textContent: name }),
+        ]);
+      });
+      return el("div", { className: "pb-stepper", "aria-label": "Progress" }, items);
+    }
+
+    function renderSpeakCard() {
+      if (localState.phase === "SAVED" && localState.savedRecord) {
+        var rec = localState.savedRecord;
+        var fullUrl = window.location.origin + rec.receiver_path;
+        var copyNote = el("span", { className: "pb-muted", "aria-live": "polite" });
+
+        return el("div", { className: "pb-card" }, [
+          UI.banner({
+            tone: "success",
+            title: "Saved — awaiting receiver",
+            text:
+              localState.fields.customer +
+              " · " +
+              localState.fields.quantity +
+              " " +
+              localState.fields.unit +
+              " · " +
+              deps.formatRupees(localState.fields.amount) +
+              " · Challan " +
+              localState.fields.challan_number,
+          }),
+          el("div", { className: "form-group" }, [
+            el("label", { for: "saved-receiver-link", textContent: "Receiver link" }),
+            el("input", {
+              id: "saved-receiver-link",
+              type: "text",
+              className: "pb-input",
+              value: fullUrl,
+              readOnly: "readonly",
+            }),
+          ]),
+          el("div", { className: "btn-row" }, [
+            UI.button({
+              label: "Copy",
+              variant: "primary",
+              iconName: "copy",
+              onClick: function () {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                  navigator.clipboard.writeText(fullUrl).then(function () {
+                    copyNote.textContent = "Copied";
+                  });
+                }
+              },
+            }),
+            el("a", {
+              href: rec.receiver_path,
+              target: "_blank",
+              rel: "noopener noreferrer",
+              className: "pb-btn pb-btn-secondary",
+              textContent: "Open receiver page",
+            }),
+            UI.button({
+              label: "Record another",
+              variant: "ghost",
+              onClick: function () {
+                resetFlow(false);
+              },
+            }),
+            copyNote,
+          ]),
+        ]);
+      }
+
+      var cardChildren = [el("h2", { className: "pb-h2", textContent: "Speak" })];
+
+      if (localState.errorMsg && localState.phase !== "FAILED") {
+        cardChildren.push(
+          UI.banner({
+            tone: "error",
+            title: "Check before continuing",
+            text: localState.errorMsg,
+          })
+        );
+      }
+
+      if (!localState.ttsAvailable) {
+        cardChildren.push(
+          UI.banner({
+            tone: "info",
+            text: "Spoken read-back is unavailable in this browser; read-back prompts are shown on screen.",
+          })
+        );
+      }
+
+      if (localState.phase === "FAILED") {
+        cardChildren.push(
+          UI.banner({
+            tone: "error",
+            title: "Voice step could not complete",
+            text: localState.errorMsg,
+            actions: [
+              UI.button({
+                label: "Try again",
+                variant: "primary",
+                iconName: "mic",
+                onClick: startInitialListening,
+              }),
+              UI.button({
+                label: "Type instead",
+                variant: "secondary",
+                iconName: "keyboard",
+                onClick: function () {
+                  localState.showTypedPanel = true;
+                  localState.phase = "READY";
+                  render();
+                },
+              }),
+            ],
+          })
+        );
+      }
+
+      var isListening =
+        localState.phase === "LISTENING" || localState.phase === "LISTENING_FOR_CONFIRMATION";
+      var isProcessing = localState.phase === "PROCESSING" || localState.phase === "SAVING";
+
+      var micStageChildren = [];
+      if (isProcessing) {
+        micStageChildren.push(el("div", { className: "spinner-ring", "aria-hidden": "true" }));
+        micStageChildren.push(
+          el("div", {
+            className: "pb-h2",
+            textContent: localState.phase === "SAVING" ? "Saving delivery…" : "Understanding what you said…",
+          })
+        );
+      } else {
+        var ringChildren = [];
+        if (isListening) {
+          ringChildren.push(el("span", { className: "pulse-ring", "aria-hidden": "true" }));
+          ringChildren.push(el("span", { className: "pulse-ring pulse-ring-2", "aria-hidden": "true" }));
+          ringChildren.push(el("span", { className: "pulse-ring pulse-ring-3", "aria-hidden": "true" }));
+        }
+        ringChildren.push(
+          el(
+            "button",
+            {
+              type: "button",
+              className: "mic-hero-btn" + (isListening ? " is-listening" : ""),
+              "aria-label": isListening ? "Tap to stop listening" : "Tap to speak delivery",
+              onClick: function () {
+                if (isListening) {
+                  stopAll();
+                  localState.phase = localState.readbackText ? "READBACK" : "READY";
+                  render();
+                } else if (localState.phase === "READBACK") {
+                  startConfirmationListening();
+                } else {
+                  startInitialListening();
+                }
+              },
+            },
+            [UI.icon(isListening ? "stop" : "mic", 40)]
+          )
+        );
+        micStageChildren.push(el("div", { className: "mic-ring-wrap" }, ringChildren));
+
+        micStageChildren.push(
+          el("div", {
+            className: "pb-h2",
+            textContent: isListening ? "Listening… speak now" : "Tap to speak",
+          })
+        );
+        micStageChildren.push(
+          el("p", {
+            className: "pb-muted",
+            style: "margin-top: 4px; font-size: 14px;",
+            textContent: isListening
+              ? "Tap to stop"
+              : "Say the customer, quantity, amount and challan number.",
+          })
+        );
+        if (!isListening) {
+          micStageChildren.push(
+            el("p", {
+              className: "pb-ink-2",
+              style: "font-size: 14px; margin-bottom: 4px;",
+              textContent: 'Example: "' + SAMPLE_SENTENCE + '"',
+            })
+          );
+          micStageChildren.push(
+            el("p", {
+              className: "pb-muted",
+              style: "font-size: 13px; margin-bottom: 0;",
+              textContent: "Audio isn't stored. Your browser's speech service processes it.",
+            })
+          );
+        }
+      }
+
+      // What we heard transcript block
+      var transcriptDisplay =
+        localState.interimTranscript || localState.transcript || "No speech captured yet.";
+      micStageChildren.push(
+        el("div", { className: "transcript-block" }, [
+          el("div", { className: "transcript-label", textContent: "What we heard" }),
+          el("div", {
+            id: "live-transcript-box",
+            className: "transcript-text" + (!localState.transcript && !localState.interimTranscript ? " pb-muted" : ""),
+            "aria-live": "polite",
+            textContent: transcriptDisplay,
+          }),
+        ])
+      );
+
+      cardChildren.push(el("div", { className: "mic-stage" }, micStageChildren));
+
+      // Asking Missing Question Card
+      if (localState.phase === "ASKING_MISSING" && localState.askingField) {
+        cardChildren.push(
+          el("div", { className: "pb-card pb-card-compact", style: "background: var(--pb-brand-tint); border-color: var(--pb-brand-border);" }, [
+            el("div", {
+              className: "pb-h2",
+              textContent: MISSING_PROMPTS[localState.askingField] || localState.readbackText,
+            }),
+            el("p", {
+              className: "pb-muted",
+              style: "margin: 4px 0 0; font-size: 14px;",
+              textContent: MISSING_SUBS[localState.askingField] || "Speak or edit on the right.",
+            }),
+          ])
+        );
+      }
+
+      // Check Before Saving Card
+      if (localState.phase === "READBACK" || localState.phase === "LISTENING_FOR_CONFIRMATION") {
+        cardChildren.push(
+          el("div", { className: "pb-card pb-card-compact", style: "background: var(--pb-surface-2);" }, [
+            el("div", { className: "pb-section-head", style: "margin-bottom: 8px;" }, [
+              el("h3", { className: "pb-h3", textContent: "Check before saving" }),
+              UI.iconButton({
+                iconName: "volume",
+                label: "Hear again",
+                onClick: function () {
+                  speak(localState.readbackText);
+                },
+              }),
+            ]),
+            el("p", {
+              style: "font-size: 18px; font-weight: 500; margin-bottom: 12px;",
+              textContent: localState.readbackText,
+            }),
+            localState.phase === "LISTENING_FOR_CONFIRMATION"
+              ? el("p", {
+                  className: "pb-muted",
+                  style: "font-size: 14px; margin-bottom: 12px;",
+                  textContent: "Listening for your reply…",
+                })
+              : null,
+            el("div", { className: "btn-row", style: "margin-bottom: 8px;" }, [
+              UI.button({
+                label: "Haan, sahi hai",
+                variant: "primary",
+                iconName: "check-circle",
+                onClick: saveDelivery,
+              }),
+              UI.button({
+                label: "Nahi, badlo",
+                variant: "secondary",
+                iconName: "pencil",
+                onClick: function () {
+                  stopAll();
+                  localState.showTypedPanel = true;
+                  localState.phase = "READBACK";
+                  render();
+                },
+              }),
+            ]),
+            el("p", {
+              className: "pb-muted",
+              style: "font-size: 13px; margin: 0;",
+              textContent: 'You can also say: haan, nahi, or "quantity 22 karo"',
+            }),
+          ])
+        );
+      }
+
+      // Full-width Type instead button + panel
+      cardChildren.push(
+        UI.button({
+          label: localState.showTypedPanel ? "Hide typed input" : "Type instead",
+          variant: "secondary",
+          iconName: "keyboard",
+          full: true,
+          onClick: function () {
+            localState.showTypedPanel = !localState.showTypedPanel;
+            render();
+          },
+        })
+      );
+
+      if (localState.showTypedPanel) {
+        var typedInput = el("textarea", {
+          id: "typed-delivery-input",
+          className: "pb-textarea",
+          placeholder: "Type delivery sentence in Hinglish or Hindi...",
+        });
+        typedInput.value = localState.transcript;
+
+        var typedActions = [
+          UI.button({
+            label: "Understand",
+            variant: "primary",
+            onClick: function () {
+              var val = typedInput.value.trim();
+              if (!val) {
+                localState.errorMsg = "Please enter a delivery sentence.";
+                render();
+                return;
+              }
+              var mode = val === SAMPLE_SENTENCE && localState.inputMode === "sample" ? "sample" : "typed";
+              processFullTranscript(val, mode);
+            },
+          }),
+        ];
+
+        if (!speechAvailable) {
+          typedActions.push(
+            UI.button({
+              label: "Sample sentence",
+              variant: "secondary",
+              onClick: function () {
+                typedInput.value = SAMPLE_SENTENCE;
+                processFullTranscript(SAMPLE_SENTENCE, "sample");
+              },
+            })
+          );
+        }
+
+        cardChildren.push(
+          el("div", { style: "margin-top: 16px;" }, [
+            el("div", { className: "form-group" }, [
+              el("label", { for: "typed-delivery-input", textContent: "Delivery text" }),
+              typedInput,
+            ]),
+            el("div", { className: "btn-row" }, typedActions),
+            !speechAvailable
+              ? el("p", {
+                  className: "pb-muted",
+                  style: "font-size: 13px; margin: 8px 0 0;",
+                  textContent: "Sample sentence records are labelled Sample, not Voice.",
+                })
+              : null,
+          ])
+        );
+      }
+
+      return el("div", { className: "pb-card" }, cardChildren);
+    }
+
+    function fieldChipFor(fd) {
+      if (localState.fieldErrors[fd.key]) {
+        return UI.chip("error", "Error");
+      }
+      if (!localState.hasParsedOnce && !localState.editedFields[fd.key]) {
+        return null;
+      }
+      if (localState.editedFields[fd.key]) {
+        return UI.chip("edited", "Edited");
+      }
+      var val = localState.fields[fd.key];
+      if (fd.required && (!val || (fd.type === "number" && Number(val) <= 0))) {
+        return UI.chip("missing", "Missing");
+      }
+      if (fd.key === "customer" && val) {
+        return UI.chip("check-spelling", "Check spelling");
+      }
+      if (localState.needsCheck.indexOf(fd.key) !== -1) {
+        return UI.chip("check", "Check");
+      }
+      if (fd.key === "item" && val && val === localState.fields.unit) {
+        return UI.chip("default", "Default");
+      }
+      if (val) {
+        return UI.chip("heard", "Heard");
+      }
+      return null;
+    }
+
+    function renderDetailsCard() {
+      var fieldDefs = [
+        { key: "customer", label: "Customer", type: "text", required: true },
+        { key: "item", label: "Item", type: "text", required: false },
+        { key: "quantity", label: "Quantity", type: "number", required: true },
+        { key: "unit", label: "Unit", type: "text", required: true },
+        { key: "amount", label: "Amount (₹)", type: "number", required: true },
+        { key: "challan_number", label: "Challan number", type: "text", required: true },
+      ];
+
+      var dl = el("dl", { className: "pb-dl" });
+      fieldDefs.forEach(function (fd) {
+        var val = localState.fields[fd.key];
+        var isOutlined = localState.phase === "ASKING_MISSING" && localState.askingField === fd.key;
+        var errText = localState.fieldErrors[fd.key];
+        var errId = "err-" + fd.key;
+
+        if (localState.editingField === fd.key) {
+          var inpAttrs = {
+            id: "edit-" + fd.key,
+            type: fd.type,
+            className: "pb-input" + (errText ? " pb-input-error" : ""),
+            value: val || "",
+            "aria-label": "Edit " + fd.label,
+          };
+          if (errText) inpAttrs["aria-describedby"] = errId;
+          var inp = el("input", inpAttrs);
+
+          dl.appendChild(
+            el("div", { className: "pb-dl-row" + (isOutlined ? " is-outlined" : "") }, [
+              el("div", { style: "grid-column: 1 / -1;" }, [
+                el("label", {
+                  for: "edit-" + fd.key,
+                  className: "pb-dl-dt",
+                  textContent: fd.label,
+                }),
+                el("div", { style: "margin-top: 6px; margin-bottom: 8px;" }, [inp]),
+                errText ? el("div", { id: errId, className: "pb-field-error", textContent: errText }) : null,
+                el("div", { className: "btn-row" }, [
+                  UI.button({
+                    label: "Save",
+                    variant: "primary",
+                    onClick: function () {
+                      localState.fields[fd.key] = inp.value.trim();
+                      localState.editedFields[fd.key] = true;
+                      delete localState.fieldErrors[fd.key];
+                      localState.needsCheck = localState.needsCheck.filter(function (k) {
+                        return k !== fd.key;
+                      });
+                      localState.editingField = null;
+                      localState.hasParsedOnce = true;
+                      if (getMissingFields().length === 0) {
+                        localState.phase = "READBACK";
+                        localState.readbackText = buildClientReadback();
+                      }
+                      render();
+                    },
+                  }),
+                  UI.button({
+                    label: "Cancel",
+                    variant: "secondary",
+                    onClick: function () {
+                      localState.editingField = null;
+                      render();
+                    },
+                  }),
+                ]),
+              ]),
+            ])
+          );
+          return;
+        }
+
+        var displayVal = "Not heard yet";
+        var isEmpty = true;
+        if (val) {
+          isEmpty = false;
+          displayVal = fd.key === "amount" ? deps.formatRupees(val) : String(val);
+        }
+
+        var chipEl = fieldChipFor(fd);
+        var ddCls = "pb-dl-dd" + (isEmpty ? " is-empty" : "") + (fd.key === "amount" || fd.key === "quantity" || fd.key === "challan_number" ? " tabular" : "");
+
+        dl.appendChild(
+          el("div", { className: "pb-dl-row" + (isOutlined ? " is-outlined" : "") }, [
+            el("div", {}, [
+              el("dt", { className: "pb-dl-dt", textContent: fd.label }),
+              el("dd", { className: ddCls, textContent: displayVal }),
+              errText
+                ? el("div", { id: errId, className: "pb-field-error", textContent: errText })
+                : null,
+            ]),
+            el("div", { className: "pb-dl-actions" }, [
+              chipEl,
+              UI.iconButton({
+                iconName: "pencil",
+                label: "Edit " + fd.label,
+                onClick: function () {
+                  localState.editingField = fd.key;
+                  render();
+                },
+              }),
+            ]),
+          ])
+        );
+      });
+
+      return el("div", { className: "pb-card details-sticky" }, [
+        el("h2", { className: "pb-h2", style: "margin-bottom: 8px;", textContent: "Delivery details" }),
+        dl,
+      ]);
+    }
+
     function render() {
-      while (container.firstChild) container.removeChild(container.firstChild);
+      clearEl(container);
 
       container.appendChild(
         el("div", { className: "page-header" }, [
           el("div", {}, [
             el("h1", { textContent: "New delivery" }),
             el("p", {
-              className: "muted",
+              className: "page-subtitle",
               textContent: "Speak the delivery details in Hindi or Hinglish. Nothing is saved until you confirm.",
             }),
           ]),
-          el("span", {
-            className:
-              localState.phase === "SAVED"
-                ? "badge badge-confirmed"
-                : localState.phase === "FAILED"
-                  ? "badge badge-discrepancy"
-                  : "badge badge-accent",
-            textContent: "State: " + (STATE_DISPLAY[localState.phase] || localState.phase),
-          }),
         ])
       );
 
-      if (localState.errorMsg) {
-        container.appendChild(
-          el("div", {
-            className: "banner banner-error",
-            role: "alert",
-            "aria-live": "assertive",
-            textContent: localState.errorMsg,
-          })
-        );
-      }
-
-      if (!localState.ttsAvailable) {
-        container.appendChild(
-          el("div", {
-            className: "banner banner-info",
-            textContent: "Spoken voice playback is not available in this browser; all read-back prompts are shown as text.",
-          })
-        );
-      }
-
-      // Saved Success Card
-      if (localState.phase === "SAVED" && localState.savedRecord) {
-        var rec = localState.savedRecord;
-        var fullUrl = window.location.origin + rec.receiver_path;
-        var copyNote = el("span", { className: "muted", "aria-live": "polite" });
-
-        container.appendChild(
-          el("div", { className: "card" }, [
-            el("div", {
-              className: "banner banner-success",
-              textContent: "Delivery save ho gayi. Link bhejiye. (Saved — Awaiting receiver)",
-            }),
-            el("p", {
-              textContent:
-                localState.fields.customer +
-                " — " +
-                localState.fields.quantity +
-                " " +
-                localState.fields.unit +
-                " | " +
-                deps.formatRupees(localState.fields.amount) +
-                " | Challan " +
-                localState.fields.challan_number,
-            }),
-            el("div", { className: "form-group" }, [
-              el("label", { for: "saved-receiver-link", textContent: "Receiver link" }),
-              el("input", {
-                id: "saved-receiver-link",
-                type: "text",
-                className: "input",
-                value: fullUrl,
-                readOnly: "readonly",
-              }),
-            ]),
-            el("div", { className: "btn-row" }, [
-              el("button", {
-                type: "button",
-                className: "btn btn-primary",
-                textContent: "Copy link",
-                onClick: function () {
-                  if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(fullUrl).then(function () {
-                      copyNote.textContent = "Link copied.";
-                    });
-                  }
-                },
-              }),
-              el("a", {
-                href: rec.receiver_path,
-                target: "_blank",
-                rel: "noopener noreferrer",
-                className: "btn",
-                textContent: "Open receiver page",
-              }),
-              el("button", {
-                type: "button",
-                className: "btn",
-                textContent: "View record",
-                onClick: function () {
-                  deps.onViewDetail(rec.id);
-                },
-              }),
-              el("button", {
-                type: "button",
-                className: "btn",
-                textContent: "Record another",
-                onClick: function () {
-                  resetFlow(false);
-                },
-              }),
-              copyNote,
-            ]),
-          ])
-        );
-        return;
-      }
-
-      // Hero Mic Card
-      var isListening =
-        localState.phase === "LISTENING" || localState.phase === "LISTENING_FOR_CONFIRMATION";
-      var micBtnText = isListening
-        ? "Listening..."
-        : localState.phase === "READBACK"
-          ? "Reply"
-          : "Tap & Speak";
-
-      var micCard = el("div", { className: "card mic-hero" }, [
-        el("button", {
-          type: "button",
-          className: "mic-btn" + (isListening ? " is-listening" : ""),
-          "aria-label": isListening ? "Listening for speech" : "Tap microphone to speak delivery",
-          textContent: micBtnText,
-          onClick: function () {
-            if (isListening) {
-              stopAll();
-              localState.phase = localState.readbackText ? "READBACK" : "READY";
-              render();
-            } else if (localState.phase === "READBACK") {
-              startConfirmationListening();
-            } else {
-              startInitialListening();
-            }
-          },
-        }),
-        el("div", {
-          className: "mic-state-label",
-          "aria-live": "polite",
-          textContent: STATE_DISPLAY[localState.phase] || localState.phase,
-        }),
-        el("p", {
-          className: "muted",
-          textContent:
-            "Example: \"Ramesh Traders ko 20 boxes deliver kiye, amount 12,000 rupees, challan number 104\"",
-        }),
-        el(
-          "div",
-          {
-            id: "live-transcript-box",
-            className: "transcript-box",
-            "aria-live": "polite",
-          },
-          localState.transcript || "Live transcript will appear here..."
-        ),
-        el("div", { className: "btn-row", style: "margin-top: 12px; justify-content: center;" }, [
-          localState.phase === "FAILED"
-            ? el("button", {
-                type: "button",
-                className: "btn btn-primary",
-                textContent: "Retry voice",
-                onClick: startInitialListening,
-              })
-            : null,
-          el("button", {
-            type: "button",
-            className: "btn-link",
-            textContent: localState.showTypedPanel ? "Hide typed input" : "Type instead",
-            onClick: function () {
-              localState.showTypedPanel = !localState.showTypedPanel;
-              render();
-            },
-          }),
-        ]),
-      ]);
-      container.appendChild(micCard);
-
-      // Typed / Sample Fallback Panel
-      if (localState.showTypedPanel) {
-        var typedInput = el("textarea", {
-          id: "typed-delivery-input",
-          className: "textarea",
-          placeholder: "Type delivery sentence in Hinglish or Hindi...",
-        });
-        typedInput.value = localState.transcript;
-
-        container.appendChild(
-          el("div", { className: "card" }, [
-            el("h2", { textContent: "Typed or sample input" }),
-            el("div", { className: "form-group" }, [
-              el("label", { for: "typed-delivery-input", textContent: "Delivery text" }),
-              typedInput,
-            ]),
-            el("div", { className: "btn-row" }, [
-              el("button", {
-                type: "button",
-                className: "btn btn-primary",
-                textContent: "Parse text",
-                onClick: function () {
-                  var val = typedInput.value.trim();
-                  if (!val) {
-                    localState.errorMsg = "Please enter or speak a delivery sentence.";
-                    render();
-                    return;
-                  }
-                  var mode = val === SAMPLE_SENTENCE && localState.inputMode === "sample" ? "sample" : "typed";
-                  processFullTranscript(val, mode);
-                },
-              }),
-              el("button", {
-                type: "button",
-                className: "btn",
-                textContent: "Use sample sentence",
-                onClick: function () {
-                  typedInput.value = SAMPLE_SENTENCE;
-                  processFullTranscript(SAMPLE_SENTENCE, "sample");
-                },
-              }),
-            ]),
-            el("p", {
-              className: "muted",
-              style: "margin-top: 8px; margin-bottom: 0; font-size: 13px;",
-              textContent:
-                "Sample sentences are labelled 'Sample sentence' in the saved record, never as a voice recording.",
-            }),
-          ])
-        );
-      }
-
-      // Read-back & Confirmation Card
-      if (localState.readbackText) {
-        var isConfirmPhase =
-          localState.phase === "READBACK" || localState.phase === "LISTENING_FOR_CONFIRMATION";
-        var showBigButtons = localState.unclearConfirmCount >= 2 || isConfirmPhase;
-
-        var confirmControls = [];
-        if (isConfirmPhase) {
-          confirmControls.push(
-            el("button", {
-              type: "button",
-              className: "btn btn-success",
-              textContent: localState.unclearConfirmCount >= 2 ? "Haan — Confirm & Save" : "Confirm & Save",
-              onClick: saveDelivery,
-            })
-          );
-          if (localState.unclearConfirmCount >= 2) {
-            confirmControls.push(
-              el("button", {
-                type: "button",
-                className: "btn btn-danger",
-                textContent: "Nahi — Edit",
-                onClick: function () {
-                  localState.showTypedPanel = true;
-                  localState.errorMsg = "Tap any field below to correct it.";
-                  render();
-                },
-              })
-            );
-          }
-          if (speechAvailable) {
-            confirmControls.push(
-              el("button", {
-                type: "button",
-                className: "btn",
-                textContent: "Reply by voice",
-                onClick: startConfirmationListening,
-              })
-            );
-          }
-        }
-
-        container.appendChild(
-          el("div", { className: "card" }, [
-            el("h2", { textContent: "Read-back" }),
-            el("p", {
-              style: "font-size: 18px; font-weight: 600;",
-              textContent: localState.readbackText,
-            }),
-            showBigButtons && confirmControls.length
-              ? el("div", { className: "btn-row" }, confirmControls)
-              : null,
-          ])
-        );
-      }
-
-      // Structured Fields Panel (tap any field to edit)
-      var fieldDefs = [
-        { key: "customer", label: "Customer (risky — verify)", type: "text", required: true },
-        { key: "item", label: "Item", type: "text", required: false },
-        { key: "quantity", label: "Quantity", type: "number", required: true },
-        { key: "unit", label: "Unit", type: "text", required: true },
-        { key: "amount", label: "Amount (Rs.)", type: "number", required: true },
-        { key: "challan_number", label: "Challan number", type: "text", required: true },
-      ];
-
-      var grid = el("div", { className: "fields-grid" });
-      fieldDefs.forEach(function (fd) {
-        var val = localState.fields[fd.key];
-        var isMissing = fd.required && (!val || (fd.type === "number" && Number(val) <= 0));
-        var isCheck = !isMissing && localState.needsCheck.indexOf(fd.key) !== -1;
-
-        var chip = isMissing
-          ? el("span", { className: "badge badge-discrepancy", textContent: "Missing" })
-          : isCheck
-            ? el("span", { className: "badge badge-awaiting", textContent: "Needs check" })
-            : el("span", { className: "badge badge-accent", textContent: "Detected" });
-
-        var cardChildren = [
-          el("div", { className: "field-card-top" }, [
-            el("span", { className: "field-label", textContent: fd.label }),
-            chip,
-          ]),
-        ];
-
-        if (localState.editingField === fd.key) {
-          var inp = el("input", {
-            type: fd.type,
-            className: "input",
-            value: val || "",
-            "aria-label": "Edit " + fd.label,
-          });
-          cardChildren.push(inp);
-          cardChildren.push(
-            el("div", { className: "btn-row" }, [
-              el("button", {
-                type: "button",
-                className: "btn btn-primary",
-                textContent: "Update",
-                onClick: function () {
-                  localState.fields[fd.key] = inp.value.trim();
-                  localState.needsCheck = localState.needsCheck.filter(function (k) {
-                    return k !== fd.key;
-                  });
-                  localState.editingField = null;
-                  if (getMissingFields().length === 0) {
-                    localState.phase = "READBACK";
-                    localState.readbackText = buildClientReadback();
-                  }
-                  render();
-                },
-              }),
-              el("button", {
-                type: "button",
-                className: "btn",
-                textContent: "Cancel",
-                onClick: function () {
-                  localState.editingField = null;
-                  render();
-                },
-              }),
-            ])
-          );
-        } else {
-          cardChildren.push(
-            el("div", {
-              className: "field-value",
-              textContent: val ? (fd.key === "amount" ? deps.formatRupees(val) : String(val)) : "—",
-            })
-          );
-          cardChildren.push(
-            el("button", {
-              type: "button",
-              className: "btn",
-              textContent: "Edit",
-              onClick: function () {
-                localState.editingField = fd.key;
-                render();
-              },
-            })
-          );
-        }
-
-        grid.appendChild(el("div", { className: "field-card" }, cardChildren));
-      });
+      container.appendChild(renderStepper());
 
       container.appendChild(
-        el("div", { className: "card" }, [
-          el("h2", { textContent: "Extracted delivery details" }),
-          grid,
+        el("div", { className: "new-delivery-grid" }, [
+          renderSpeakCard(),
+          renderDetailsCard(),
         ])
       );
     }

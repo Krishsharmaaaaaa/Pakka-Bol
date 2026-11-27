@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-11-27 13:33 IST
 - **Current Design System:** v2 (B2B SaaS Redesign on branch `ui-redesign`)
-- **Current Checkpoint:** CP2 complete (`frontend/ui.js` shared components, `statusMeta`, formatters, native `<dialog>` helper)
+- **Current Checkpoint:** CP4 complete (New delivery 2-column voice UI, stepper, `<dl>` details, recovery banners)
 - **Git Branch:** `ui-redesign`
 
 ## File Map
