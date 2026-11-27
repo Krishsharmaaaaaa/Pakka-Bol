@@ -292,7 +292,82 @@
       errorMsg: "",
       savedRecord: null,
       ttsAvailable: hasSynthesisVoice(),
+      knownCustomers: [],
+      rawTranscript: "",
+      extractedFields: {},
     };
+
+    var SUFFIXES = [
+      " traders", " trader", " mart", " store", " stores", " kirana", " agency", " agencies", " enterprise", " enterprises",
+      " ट्रेडर्स", " ट्रेडर", " मार्ट", " स्टोर", " किराना", " एजेंसी", " एंटरप्राइज"
+    ];
+
+    function normCust(name) {
+      if (!name) return "";
+      var s = name.toLowerCase().replace(/[\u0900-\u097f]/g, function (ch) { return ch; });
+      s = s.replace(/[^a-z0-9\u0900-\u097f\s]/gi, " ");
+      s = s.replace(/\s+/g, " ").trim();
+      for (var i = 0; i < SUFFIXES.length; i += 1) {
+        if (s.endsWith(SUFFIXES[i])) {
+          s = s.slice(0, -SUFFIXES[i].length).trim();
+          break;
+        }
+      }
+      return s;
+    }
+
+    function findSimilarCustomer(entered, knownList) {
+      if (!entered || !knownList || !knownList.length) return null;
+      var clean = normCust(entered);
+      if (clean.length < 3) return null;
+      for (var i = 0; i < knownList.length; i += 1) {
+        var cand = knownList[i];
+        if (!cand || cand.trim().toLowerCase() === entered.trim().toLowerCase()) continue;
+        var cleanCand = normCust(cand);
+        if (cleanCand && (clean === cleanCand || cleanCand.indexOf(clean) === 0 || clean.indexOf(cleanCand) === 0)) {
+          return cand;
+        }
+      }
+      return null;
+    }
+
+    function renderHeardTranscript(text, fields) {
+      if (!text) {
+        return el("span", { className: "pb-muted", textContent: "No speech captured yet." });
+      }
+      var tokens = [];
+      if (fields) {
+        ["customer", "quantity", "unit", "item", "amount", "challan_number"].forEach(function (k) {
+          var val = fields[k];
+          if (val) {
+            String(val).split(/\s+/).forEach(function (t) {
+              var clean = t.trim();
+              if (clean.length >= 2 && tokens.indexOf(clean) === -1) {
+                tokens.push(clean);
+              }
+            });
+          }
+        });
+      }
+      if (!tokens.length) {
+        return el("span", { textContent: text });
+      }
+      var escaped = tokens.map(function (t) {
+        return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }).join("|");
+      var re = new RegExp("(" + escaped + ")", "gi");
+      var parts = text.split(re);
+      var containerSpan = el("span", {});
+      parts.forEach(function (part) {
+        if (!part) return;
+        if (re.test(part)) {
+          containerSpan.appendChild(el("mark", { className: "pb-heard-mark", textContent: part }));
+        } else {
+          containerSpan.appendChild(document.createTextNode(part));
+        }
+      });
+      return containerSpan;
+    }
 
     var MISSING_PROMPTS = {
       amount: "Amount kitna hai?",
@@ -437,6 +512,7 @@
           amount: f.amount !== null && f.amount !== undefined ? String(f.amount) : "",
           challan_number: f.challan_number || "",
         };
+        localState.extractedFields = Object.assign({}, localState.fields);
         localState.editedFields = {};
         localState.missing = parsed.missing || getMissingFields();
         localState.needsCheck = parsed.needs_check || [];
@@ -713,6 +789,7 @@
         amount: "",
         challan_number: "",
       };
+      localState.extractedFields = {};
       localState.editedFields = {};
       localState.fieldErrors = {};
       localState.missing = [];
@@ -940,17 +1017,31 @@
       }
 
       // What we heard transcript block
-      var transcriptDisplay =
-        localState.interimTranscript || localState.transcript || "No speech captured yet.";
+      var rawTxt = localState.interimTranscript || localState.transcript;
+      var transcriptNode = renderHeardTranscript(
+        rawTxt,
+        localState.hasParsedOnce ? localState.fields : null
+      );
+      var hasTranscriptText = Boolean(rawTxt);
       micStageChildren.push(
         el("div", { className: "transcript-block" }, [
-          el("div", { className: "transcript-label", textContent: "What we heard" }),
-          el("div", {
-            id: "live-transcript-box",
-            className: "transcript-text" + (!localState.transcript && !localState.interimTranscript ? " pb-muted" : ""),
-            "aria-live": "polite",
-            textContent: transcriptDisplay,
-          }),
+          el("div", { className: "transcript-label", textContent: "Heard" }),
+          el(
+            "div",
+            {
+              id: "live-transcript-box",
+              className: "transcript-text" + (!hasTranscriptText ? " pb-muted" : ""),
+              "aria-live": "polite",
+            },
+            [transcriptNode]
+          ),
+          hasTranscriptText && localState.hasParsedOnce
+            ? el("div", {
+                className: "pb-muted",
+                style: "font-size: 12px; margin-top: 6px;",
+                textContent: "Highlighted where heard words match",
+              })
+            : null,
         ])
       );
 
@@ -1156,6 +1247,34 @@
           if (errText) inpAttrs["aria-describedby"] = errId;
           var inp = el("input", inpAttrs);
 
+          var simCustInp =
+            fd.key === "customer" && val
+              ? findSimilarCustomer(val, localState.knownCustomers)
+              : null;
+          var simHintInp = simCustInp
+            ? el(
+                "div",
+                {
+                  className: "pb-similar-hint",
+                },
+                [
+                  el("span", { textContent: "Similar to existing: " + simCustInp }),
+                  UI.button({
+                    label: "Use this name",
+                    variant: "ghost",
+                    onClick: function () {
+                      inp.value = simCustInp;
+                      localState.fields.customer = simCustInp;
+                      localState.editedFields.customer = true;
+                      delete localState.fieldErrors.customer;
+                      localState.editingField = null;
+                      render();
+                    },
+                  }),
+                ]
+              )
+            : null;
+
           dl.appendChild(
             el("div", { className: "pb-dl-row" + (isOutlined ? " is-outlined" : "") }, [
               el("div", { style: "grid-column: 1 / -1;" }, [
@@ -1165,6 +1284,7 @@
                   textContent: fd.label,
                 }),
                 el("div", { style: "margin-top: 6px; margin-bottom: 8px;" }, [inp]),
+                simHintInp,
                 errText ? el("div", { id: errId, className: "pb-field-error", textContent: errText }) : null,
                 el("div", { className: "btn-row" }, [
                   UI.button({
@@ -1208,14 +1328,57 @@
           displayVal = fd.key === "amount" ? deps.formatRupees(val) : String(val);
         }
 
+        var simCust =
+          fd.key === "customer" && val
+            ? findSimilarCustomer(val, localState.knownCustomers)
+            : null;
+        var simHint = simCust
+          ? el(
+              "div",
+              {
+                className: "pb-similar-hint",
+              },
+              [
+                el("span", { textContent: "Similar to existing: " + simCust }),
+                UI.button({
+                  label: "Use this name",
+                  variant: "ghost",
+                  onClick: function () {
+                    localState.fields.customer = simCust;
+                    localState.editedFields.customer = true;
+                    delete localState.fieldErrors.customer;
+                    render();
+                  },
+                }),
+              ]
+            )
+          : null;
+
+        var wasEdited = Boolean(localState.editedFields[fd.key]);
+        var prevExtracted = localState.extractedFields[fd.key];
+        var wasText =
+          wasEdited && prevExtracted && String(prevExtracted) !== String(val)
+            ? el("span", {
+                className: "pb-muted",
+                style: "font-size: 13px; margin-left: 8px;",
+                textContent: "(was: " + prevExtracted + ")",
+              })
+            : null;
+
         var chipEl = fieldChipFor(fd);
         var ddCls = "pb-dl-dd" + (isEmpty ? " is-empty" : "") + (fd.key === "amount" || fd.key === "quantity" || fd.key === "challan_number" ? " tabular" : "");
+
+        var ddContent = [el("span", { textContent: displayVal })];
+        if (wasText) {
+          ddContent.push(wasText);
+        }
 
         dl.appendChild(
           el("div", { className: "pb-dl-row" + (isOutlined ? " is-outlined" : "") }, [
             el("div", {}, [
               el("dt", { className: "pb-dl-dt", textContent: fd.label }),
-              el("dd", { className: ddCls, textContent: displayVal }),
+              el("dd", { className: ddCls }, ddContent),
+              simHint,
               errText
                 ? el("div", { id: errId, className: "pb-field-error", textContent: errText })
                 : null,
@@ -1264,6 +1427,23 @@
           renderDetailsCard(),
         ])
       );
+    }
+
+    if (deps.apiFetch) {
+      deps.apiFetch("/api/deliveries")
+        .then(function (deliveries) {
+          if (Array.isArray(deliveries)) {
+            var names = {};
+            deliveries.forEach(function (d) {
+              if (d && d.customer) names[d.customer.trim()] = true;
+            });
+            localState.knownCustomers = Object.keys(names);
+            if (localState.fields.customer) {
+              render();
+            }
+          }
+        })
+        .catch(function () {});
     }
 
     render();

@@ -1010,6 +1010,25 @@ p {
   word-break: break-word;
 }
 
+.pb-heard-mark {
+  background: var(--pb-brand-tint);
+  color: var(--pb-brand);
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--pb-brand-border);
+}
+
+.pb-similar-hint {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--pb-ink-2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* Delivery Details Definition List */
 .pb-dl {
   margin: 0;
