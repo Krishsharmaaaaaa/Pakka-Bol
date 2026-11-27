@@ -86,7 +86,12 @@
 
   function button(opts) {
     var variant = opts.variant || "secondary";
-    var cls = "pb-btn pb-btn-" + variant + (opts.full ? " pb-btn-full" : "") + (opts.className ? " " + opts.className : "");
+    var cls =
+      "pb-btn pb-btn-" +
+      variant +
+      (opts.full ? " pb-btn-full" : "") +
+      (opts.busy ? " is-busy" : "") +
+      (opts.className ? " " + opts.className : "");
     var children = [];
     if (opts.iconName) {
       children.push(icon(opts.iconName, opts.iconSize || 18));
@@ -97,9 +102,12 @@
     var attrs = Object.assign({}, opts.attrs || {}, {
       type: opts.type || "button",
       className: cls,
-      disabled: Boolean(opts.disabled),
+      disabled: Boolean(opts.disabled || opts.busy),
       onClick: opts.onClick,
     });
+    if (opts.busy) {
+      attrs["aria-busy"] = "true";
+    }
     return el("button", attrs, children);
   }
 
@@ -397,6 +405,51 @@
     });
   }
 
+  function voiceStateBadge(stateKey, labelText) {
+    var map = {
+      ready: { label: "Ready", icon: "mic", cls: "pb-voice-state-ready" },
+      listening: { label: "Listening", icon: "mic", cls: "pb-voice-state-listening" },
+      processing: { label: "Processing", icon: "clock", cls: "pb-voice-state-processing" },
+      check: { label: "Check", icon: "info", cls: "pb-voice-state-check" },
+      saved: { label: "Saved", icon: "check-circle", cls: "pb-voice-state-saved" },
+      error: { label: "Error", icon: "alert-triangle", cls: "pb-voice-state-error" },
+    };
+    var cfg = map[stateKey] || map.ready;
+    return el("span", { className: "pb-voice-state " + cfg.cls }, [
+      icon(cfg.icon, 14),
+      el("span", { textContent: labelText || cfg.label }),
+    ]);
+  }
+
+  function skeletonRows(count) {
+    var n = count || 4;
+    var wrap = el("div", { className: "pb-card", style: "padding: 0;", "aria-hidden": "true" });
+    for (var i = 0; i < n; i += 1) {
+      wrap.appendChild(
+        el("div", { className: "pb-skeleton-row" }, [
+          el("div", { className: "pb-skeleton-bar", style: "width: 28%;" }),
+          el("div", { className: "pb-skeleton-bar", style: "width: 18%;" }),
+          el("div", { className: "pb-skeleton-bar", style: "width: 16%;" }),
+          el("div", { className: "pb-skeleton-bar", style: "width: 20%; margin-left: auto;" }),
+        ])
+      );
+    }
+    return wrap;
+  }
+
+  function skeletonDashboard() {
+    var grid = el("div", { className: "pb-skeleton-grid", "aria-hidden": "true" });
+    for (var i = 0; i < 3; i += 1) {
+      grid.appendChild(
+        el("div", { className: "pb-skeleton-tile" }, [
+          el("div", { className: "pb-skeleton-bar", style: "width: 55%; margin-bottom: 12px;" }),
+          el("div", { className: "pb-skeleton-bar", style: "width: 32%; height: 24px;" }),
+        ])
+      );
+    }
+    return el("div", {}, [grid, skeletonRows(4)]);
+  }
+
   window.PakkaUI = {
     el: el,
     clearEl: clearEl,
@@ -414,6 +467,9 @@
     formatIST: formatIST,
     waitingText: waitingText,
     timeEl: timeEl,
+    voiceStateBadge: voiceStateBadge,
+    skeletonRows: skeletonRows,
+    skeletonDashboard: skeletonDashboard,
     hasDevanagari: hasDevanagari,
   };
 })();
