@@ -122,17 +122,22 @@ When `SEED_DEMO_DATA=true` and the database has zero rows, 2 demo records are in
 │   ├── replies.py     # Reply intent interpreter (confirm/reject/edit/receiver)
 │   └── seed.py        # Optional SEED_DEMO_DATA=true demo seeder
 ├── frontend/
-│   ├── index.html     # Supplier app shell
-│   ├── style.css      # Accessible, responsive design system
-│   ├── app.js         # Router, Dashboard, Deliveries list & detail
-│   ├── voice.js       # Web Speech engine & New Delivery state machine
-│   ├── receiver.html  # Standalone receiver acknowledgement page (/r/<token>)
-│   └── receiver.js    # Receiver voice + button confirm/discrepancy flow
+│   ├── icons.svg        # 24x24 stroke SVG icon sprite
+│   ├── index.html       # Supplier app shell (sidebar / rail / bottom tab bar + privacy dialog)
+│   ├── style.css        # Design system tokens (--pb-*), PB Devanagari font-face, responsive layout
+│   ├── ui.js            # Reusable DOM-safe components, statusMeta, INR/IST formatters
+│   ├── app.js           # Router, Dashboard, Deliveries list & detail
+│   ├── voice.js         # Web Speech engine & New Delivery state machine
+│   ├── receiver.html    # Standalone receiver acknowledgement page (/r/<token>)
+│   ├── receiver.js      # Receiver voice + button confirm/discrepancy flow
+│   └── styleguide.html  # Unlinked design reference (not part of product flow)
 ├── tests/
 │   ├── test_api.py
+│   ├── test_design_tokens.py
 │   ├── test_parser.py
 │   ├── test_receiver.py
-│   └── test_replies.py
+│   ├── test_replies.py
+│   └── test_ui_static.py
 ├── data/              # SQLite volume mount (git-ignored)
 ├── Dockerfile
 ├── docker-compose.yml
@@ -156,22 +161,21 @@ python -m pytest -v
 
 ### Automated Test Results (Observed)
 
-- **`python -m pytest -v`:** **30 passed** (`test_parser.py`, `test_replies.py`, `test_api.py`, `test_receiver.py`) in `0.84s` (including persistence across app restarts, duplicate challan `409`, second receiver response `409`, unknown token `404`, security headers, seed summary exclusion, and full demo end-to-end API flow).
-- **Live `uvicorn` probe:** Started `backend.main:app` on `127.0.0.1:8019` and verified `200 OK` on `/api/health`, `/`, `/static/voice.js`, and `/r/demo`.
+- **`python -m pytest -v`:** **35 passed** (`test_parser.py`, `test_replies.py`, `test_api.py`, `test_receiver.py`, `test_ui_static.py`, `test_design_tokens.py`) in `0.83s` (including persistence across app restarts, duplicate challan `409`, second receiver response `409`, unknown token `404`, security headers, seed summary exclusion, zero external URLs in frontend, SVG icon coverage, WCAG AA token contrast ratios, and full demo end-to-end API flow).
+- **Live `uvicorn` probe:** Started `backend.main:app` on `127.0.0.1:8021` and verified `200 OK` on `/api/health`, `/`, `/r/demo`, `/static/style.css`, `/static/icons.svg`, `/static/ui.js`, `/static/voice.js`, `/static/app.js`, `/static/receiver.js`, and `/static/styleguide.html`.
 - **Docker (`docker compose up --build` & clean-clone Docker test):** **BLOCKED / NOT VERIFIED** in this sandbox (`permission denied while trying to connect to the docker API at npipe:////./pipe/docker_engine`); `docker-compose config -q` passed static validation.
 
-### Manual Browser & Device Checklist (Team Must Verify Locally)
+### Manual Browser, Speech & Responsive Checklist (Team Must Verify Locally)
 
 | Check | Status | Notes |
 |---|---|---|
 | `docker compose up --build` on clean clone + restart persistence | NOT RUN (Docker blocked in sandbox) | Run locally with Docker Desktop running |
-| Mic permission denied -> error note + typed fallback | NOT RUN (headless env) | Test in Chrome |
-| Unsupported browser -> typed fallback | NOT RUN (headless env) | Test in Firefox/Safari |
-| Speech network error -> internet message + typed fallback | NOT RUN (headless env) | Test with offline DevTools toggle |
-| Two unclear replies -> Haan / Nahi buttons appear | NOT RUN (headless env) | Test in Chrome |
-| Voice correction (`"Nahi, quantity 22 karo"`) & tap edit | NOT RUN (headless env) | Test in Chrome |
-| Save blocked until explicit confirm | PASS (code + API flow); Voice UI NOT RUN | Verify spoken flow in Chrome |
-| Read-back spoken + shown; mic waits 300ms after TTS `onend` | NOT RUN (headless env) | Verify no echo in Chrome |
-| Receiver page in second browser window (`/r/<token>`) | NOT RUN (headless env) | Test two-window localhost flow |
-| Layout at 360 px, tablet, desktop + keyboard nav + contrast | NOT RUN (headless env) | Inspect in Chrome DevTools |
-| 10 quiet + 10 noisy spoken runs logged | NOT RUN | Team to log results before submission |
+| Typed E2E walkthrough + screenshots (`1440x900`, `1024x768`, `768x1024`, `360x800`) | NOT RUN (no headless browser in sandbox) | Verify Dashboard, New delivery, Deliveries, Detail, Receiver |
+| Quiet room live speech run (10 trials) | NOT RUN (no microphone) | Log recognition accuracy & failures in Chrome |
+| Noisy environment live speech run (10 trials) | NOT RUN (no microphone) | Verify read-back & voice/tap repair |
+| Mic permission denied -> recovery banner + typed fallback | NOT RUN (no browser/mic) | Test site permission block in Chrome |
+| Unsupported browser -> network/unsupported banner + typed + Sample sentence | NOT RUN (no browser) | Test in Firefox/Safari |
+| Two unclear replies -> Haan / Nahi buttons appear | NOT RUN (no microphone) | Test in Chrome |
+| Voice correction (`"Nahi, quantity 22 karo"`) & tap edit | NOT RUN (no microphone) | Verify read-back repeats with updated quantity |
+| Receiver voice confirm (`"maal mil gaya"`) & discrepancy (`"18 boxes aaye, 2 toote hue"`) in second browser window | NOT RUN (no microphone/browser) | Test two-window `localhost:8000` flow |
+| Keyboard navigation, focus rings, `200%` zoom, and zero horizontal scroll | NOT RUN (no browser) | Verify `documentElement.scrollWidth <= innerWidth` |
