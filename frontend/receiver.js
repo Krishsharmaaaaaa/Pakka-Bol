@@ -444,6 +444,23 @@
         className: "pb-input",
         value: localState.receivedQuantity,
       });
+      var mathPreview = el("div", {
+        className: "pb-muted tabular",
+        style: "margin-top: 6px; font-size: 14px;",
+      });
+      function updateMathPreview() {
+        var n = parseInt(qtyInput.value, 10);
+        if (isNaN(n) || n < 0) {
+          mathPreview.textContent = "";
+          return;
+        }
+        var diff = n - d.quantity;
+        var diffStr = diff >= 0 ? "+" + diff : String(diff);
+        mathPreview.textContent = "Supplied " + d.quantity + " " + d.unit + " → You received " + n + " (" + diffStr + ")";
+      }
+      qtyInput.addEventListener("input", updateMathPreview);
+      updateMathPreview();
+
       var noteInput = el("textarea", {
         id: "disc-note",
         className: "pb-textarea",
@@ -460,6 +477,7 @@
               textContent: "Received quantity (expected " + d.quantity + " " + d.unit + ")",
             }),
             qtyInput,
+            mathPreview,
           ]),
           el("div", { className: "form-group" }, [
             el("label", { for: "disc-note", textContent: "Note (what was damaged or missing)" }),
@@ -476,12 +494,12 @@
                 if (localState.inputMode !== "voice") {
                   localState.inputMode = "typed";
                 }
+                var n = parseInt(localState.receivedQuantity, 10) || 0;
+                var diff = n - d.quantity;
+                var diffStr = diff >= 0 ? "+" + diff : String(diff);
                 localState.readbackText =
-                  localState.receivedQuantity +
-                  " " +
-                  d.unit +
-                  " mile" +
-                  (localState.note ? " (" + localState.note + ")" : "") +
+                  "Supplied " + d.quantity + " " + d.unit + " mein se " + n + " mile (" + diffStr + ")" +
+                  (localState.note ? ", note: " + localState.note : "") +
                   ". Kya ye sahi hai?";
                 localState.mode = "CONFIRM_READBACK";
                 render();
