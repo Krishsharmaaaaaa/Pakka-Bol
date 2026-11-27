@@ -510,7 +510,8 @@
     }
   }
 
-  async function renderDeliveries() {
+  function drawDeliveriesContent(deliveries) {
+    clearEl(viewRoot);
     viewRoot.appendChild(
       el("div", { className: "page-header" }, [
         el("div", {}, [
@@ -527,81 +528,121 @@
         }),
       ])
     );
-    var skeletonNode = renderTableSkeleton(7);
-    viewRoot.appendChild(skeletonNode);
+
+    var filters = [
+      { label: "All", val: "" },
+      { label: "Awaiting receiver", val: "awaiting_receiver" },
+      { label: "Receiver confirmed", val: "receiver_confirmed" },
+      { label: "Difference reported", val: "discrepancy" },
+    ];
+
+    var filterBar = el("div", {
+      className: "filter-bar",
+      role: "group",
+      "aria-label": "Filter by status",
+    });
+    filters.forEach(function (f) {
+      filterBar.appendChild(
+        el("button", {
+          type: "button",
+          className: "filter-chip",
+          "aria-pressed": state.filterStatus === f.val ? "true" : "false",
+          textContent: f.label,
+          onClick: function () {
+            state.filterStatus = f.val;
+            syncHash();
+            renderRoute();
+          },
+        })
+      );
+    });
+    viewRoot.appendChild(filterBar);
+
+    if (deliveries.length === 0) {
+      viewRoot.appendChild(
+        UI.emptyState({
+          title: "No matching deliveries",
+          text: "Try another filter or record a new delivery.",
+          actionLabel: "Speak a delivery",
+          actionIcon: "mic",
+          onAction: function () {
+            navigate("new", { autoStartMic: false });
+          },
+        })
+      );
+      return;
+    }
+
+    viewRoot.appendChild(
+      buildDeliveryRowsTable(deliveries, { includeWaiting: true, includeRecorded: true })
+    );
+  }
+
+  async function renderDeliveries() {
+    var cacheKey = state.filterStatus || "";
+    var cached = state.cachedDeliveriesByFilter[cacheKey];
+    var prevSignature = cached ? JSON.stringify(cached) : "";
+
+    if (cached) {
+      drawDeliveriesContent(cached);
+      if (state.restoreListScroll) {
+        window.scrollTo(0, state.listScrollY || 0);
+        state.restoreListScroll = false;
+      }
+    } else {
+      viewRoot.appendChild(
+        el("div", { className: "page-header" }, [
+          el("div", {}, [
+            el("h1", { textContent: "Deliveries" }),
+            el("p", { className: "page-subtitle", textContent: "All recorded deliveries, newest first." }),
+          ]),
+          UI.button({
+            label: "Speak a delivery",
+            variant: "primary",
+            iconName: "mic",
+            onClick: function () {
+              navigate("new", { autoStartMic: false });
+            },
+          }),
+        ])
+      );
+      viewRoot.appendChild(renderTableSkeleton(7));
+    }
 
     try {
       var qs = state.filterStatus ? "?status=" + encodeURIComponent(state.filterStatus) : "";
       var deliveries = await apiFetch("/api/deliveries" + qs);
-      if (skeletonNode.parentNode === viewRoot) {
-        viewRoot.removeChild(skeletonNode);
+      state.cachedDeliveriesByFilter[cacheKey] = deliveries;
+      if (cacheKey === "") {
+        state.cachedDeliveries = deliveries;
       }
-
-      var filters = [
-        { label: "All", val: "" },
-        { label: "Awaiting receiver", val: "awaiting_receiver" },
-        { label: "Receiver confirmed", val: "receiver_confirmed" },
-        { label: "Difference reported", val: "discrepancy" },
-      ];
-
-      var filterBar = el("div", {
-        className: "filter-bar",
-        role: "group",
-        "aria-label": "Filter by status",
-      });
-      filters.forEach(function (f) {
-        filterBar.appendChild(
-          el("button", {
-            type: "button",
-            className: "filter-chip",
-            "aria-pressed": state.filterStatus === f.val ? "true" : "false",
-            textContent: f.label,
-            onClick: function () {
-              state.filterStatus = f.val;
-              syncHash();
-              renderRoute();
-            },
-          })
-        );
-      });
-      viewRoot.appendChild(filterBar);
-
-      if (deliveries.length === 0) {
-        viewRoot.appendChild(
-          UI.emptyState({
-            title: "No matching deliveries",
-            text: "Try another filter or record a new delivery.",
-            actionLabel: "Speak a delivery",
-            actionIcon: "mic",
-            onAction: function () {
-              navigate("new", { autoStartMic: false });
-            },
-          })
-        );
-        return;
+      if (state.route !== "deliveries" || (state.filterStatus || "") !== cacheKey) return;
+      var nextSignature = JSON.stringify(deliveries);
+      if (!cached || nextSignature !== prevSignature) {
+        drawDeliveriesContent(deliveries);
+        if (state.restoreListScroll) {
+          window.scrollTo(0, state.listScrollY || 0);
+          state.restoreListScroll = false;
+        }
       }
-
-      viewRoot.appendChild(
-        buildDeliveryRowsTable(deliveries, { includeWaiting: true, includeRecorded: true })
-      );
     } catch (err) {
-      if (skeletonNode.parentNode === viewRoot) {
-        viewRoot.removeChild(skeletonNode);
+      if (!cached) {
+        clearEl(viewRoot);
+        viewRoot.appendChild(
+          UI.banner({
+            tone: "error",
+            title: "Could not load deliveries",
+            text: err.message,
+            actions: [
+              UI.button({
+                label: "Retry",
+                variant: "secondary",
+                onClick: renderRoute,
+              }),
+            ],
+          })
+        );
       }
-      viewRoot.appendChild(
-        UI.banner({
-          tone: "error",
-          title: "Could not load deliveries",
-          text: err.message,
-          actions: [
-            UI.button({
-              label: "Retry",
-              variant: "secondary",
-              onClick: renderRoute,
-            }),
-          ],
-        })
-      );
     }
   }
 
@@ -610,7 +651,7 @@
       navigate("deliveries");
       return;
     }
-    viewRoot.appendChild(el("p", { className: "pb-muted", textContent: "Loading delivery record..." }));
+    viewRoot.appendChild(UI.skeletonRows(5));
     try {
       var d = await apiFetch("/api/deliveries/" + encodeURIComponent(id));
       clearEl(viewRoot);
