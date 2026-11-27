@@ -265,6 +265,9 @@
                 d.quantity + " " + d.unit + " · " + UI.formatINR(d.amount) + " · ",
                 UI.timeEl(d.created_at, false),
               ]),
+              d.input_mode === "seed"
+                ? el("div", { style: "margin-top: 4px;" }, [UI.chip("default", "Demo data")])
+                : null,
             ]),
             UI.badge(d.status, d, false),
           ]
@@ -469,9 +472,11 @@
     }
 
     try {
-      var results = await Promise.all([apiFetch("/api/summary"), apiFetch("/api/deliveries")]);
-      var summary = results[0];
-      var allDeliveries = results[1];
+      var allDeliveries = await apiFetch("/api/deliveries");
+      var hasDemo = allDeliveries.some(function (d) {
+        return d.input_mode === "seed";
+      });
+      var summary = await apiFetch("/api/summary" + (hasDemo ? "?include_demo=true" : ""));
       state.cachedSummary = summary;
       state.cachedDeliveries = allDeliveries;
       state.cachedDeliveriesByFilter[""] = allDeliveries;
@@ -690,6 +695,7 @@
           ]),
           el("div", { className: "btn-row" }, [
             UI.badge(d.status, d, false),
+            d.input_mode === "seed" ? UI.chip("default", "Demo data") : null,
             UI.button({
               label: "Copy receiver link",
               variant: "secondary",
