@@ -284,7 +284,7 @@
             el("h1", { textContent: "Dashboard" }),
             el("p", {
               className: "page-subtitle",
-              textContent: todayISTLabel() + " · " + totalText,
+              textContent: "Record a delivery by voice. The receiver confirms or reports a difference.",
             }),
           ]),
         ])
@@ -353,21 +353,21 @@
       viewRoot.appendChild(
         el("div", { className: "stats-grid-3" }, [
           UI.statTile({
-            label: "Awaiting receiver",
-            value: summary.awaiting_receiver,
-            caption: oldestCaption,
-            primary: true,
-            onClick: function () {
-              navigate("deliveries", { filterStatus: "awaiting_receiver" });
-            },
-          }),
-          UI.statTile({
             label: "Difference reported",
             value: summary.discrepancy,
             caption: summary.discrepancy > 0 ? "Review receiver notes" : "No differences",
-            primary: true,
+            primary: summary.discrepancy > 0,
             onClick: function () {
               navigate("deliveries", { filterStatus: "discrepancy" });
+            },
+          }),
+          UI.statTile({
+            label: "Awaiting receiver",
+            value: summary.awaiting_receiver,
+            caption: oldestCaption,
+            primary: summary.discrepancy === 0 && summary.awaiting_receiver > 0,
+            onClick: function () {
+              navigate("deliveries", { filterStatus: "awaiting_receiver" });
             },
           }),
           UI.statTile({
