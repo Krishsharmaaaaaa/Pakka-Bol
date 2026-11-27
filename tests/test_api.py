@@ -117,6 +117,7 @@ def test_frontend_routes_and_security_headers(client):
     assert r_index.status_code == 200
     assert "Pakka Bol" in r_index.text
     assert r_index.headers.get("X-Content-Type-Options") == "nosniff"
+    assert r_index.headers.get("Referrer-Policy") == "no-referrer"
     assert "default-src 'self'" in r_index.headers.get("Content-Security-Policy", "")
 
     for asset in ("/static/style.css", "/static/app.js", "/static/voice.js", "/static/receiver.js"):
