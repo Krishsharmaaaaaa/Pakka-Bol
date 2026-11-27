@@ -68,6 +68,7 @@
     voiceFailCount: 0,
     showTypedFallback: !speechAvailable,
     listening: false,
+    submitting: false,
     submittedResult: null,
   };
 
@@ -270,6 +271,7 @@
   }
 
   async function submitResponse() {
+    if (localState.submitting) return;
     showError("");
     var qty = parseInt(localState.receivedQuantity, 10);
     if (isNaN(qty) || qty < 0) {
@@ -277,6 +279,8 @@
       return;
     }
 
+    localState.submitting = true;
+    render();
     try {
       var res = await apiFetch("/api/receiver/" + encodeURIComponent(token) + "/respond", {
         method: "POST",
@@ -289,6 +293,7 @@
           input_mode: localState.inputMode,
         }),
       });
+      localState.submitting = false;
       localState.submittedResult = res;
       localState.mode = "SUBMITTED";
       announce("Response recorded");
@@ -297,7 +302,9 @@
         window.PakkaVoice.speak("Dhanyavaad. Aapka jawab record ho gaya hai.");
       }
     } catch (err) {
+      localState.submitting = false;
       showError(err.message);
+      render();
     }
   }
 
@@ -305,7 +312,7 @@
     clearEl(root);
 
     if (localState.mode === "LOADING") {
-      root.appendChild(el("p", { className: "pb-muted", textContent: "Loading delivery details..." }));
+      root.appendChild(UI.skeletonRows(5));
       return;
     }
 
@@ -402,10 +409,11 @@
           }),
           el("div", { className: "btn-row", style: "flex-direction: column; align-items: stretch;" }, [
             UI.button({
-              label: "Haan, sahi hai",
+              label: localState.submitting ? "Saving response…" : "Haan, sahi hai",
               variant: "primary",
               iconName: "check-circle",
               full: true,
+              busy: localState.submitting,
               onClick: submitResponse,
             }),
             UI.button({
@@ -540,81 +548,50 @@
       )
     );
 
-    root.appendChild(
-      el("div", { className: "pb-card mic-stage" }, [
-        el("div", { className: "mic-ring-wrap" }, ringKids),
-        el("div", {
-          className: "pb-h2",
-          textContent: localState.listening ? "Listening… speak now" : "Tap to speak",
+    var actionSubpanel = el("div", { className: "pb-subpanel", style: "text-align: left;" }, [
+      el("h2", { className: "pb-h2", style: "margin-bottom: 12px;", textContent: "Or choose an option" }),
+      el("div", { style: "display: flex; flex-direction: column; gap: 12px;" }, [
+        UI.button({
+          label: "Received correctly / माल सही मिला",
+          variant: "primary",
+          iconName: "check-circle",
+          full: true,
+          onClick: function () {
+            localState.pendingOutcome = "confirmed";
+            localState.receivedQuantity = String(d.quantity);
+            localState.note = "";
+            localState.inputMode = "buttons";
+            localState.readbackText =
+              d.quantity + " " + d.unit + " sahi mile. Kya ye sahi hai?";
+            localState.mode = "CONFIRM_READBACK";
+            render();
+          },
         }),
-        el("p", {
-          className: "pb-muted",
-          style: "margin-top: 4px; font-size: 14px;",
-          textContent: "Say 'maal mil gaya', or tell us what was different.",
+        UI.button({
+          label: "Report a difference / कुछ गड़बड़ है",
+          variant: "secondary",
+          iconName: "alert-triangle",
+          full: true,
+          onClick: function () {
+            localState.pendingOutcome = "discrepancy";
+            localState.receivedQuantity = String(d.quantity);
+            localState.inputMode = "buttons";
+            localState.mode = "DISCREPANCY_FORM";
+            render();
+          },
         }),
-        el("p", {
-          className: "pb-muted",
-          style: "font-size: 13px; margin-bottom: 0;",
-          textContent: "Audio isn't stored. Your browser's speech service processes it.",
+        UI.button({
+          label: localState.showTypedFallback ? "Hide typed input" : "Type response instead",
+          variant: "ghost",
+          iconName: "keyboard",
+          full: true,
+          onClick: function () {
+            localState.showTypedFallback = !localState.showTypedFallback;
+            render();
+          },
         }),
-        el("div", { className: "transcript-block" }, [
-          el("div", { className: "transcript-label", textContent: "What we heard" }),
-          el("div", {
-            id: "receiver-transcript-box",
-            className: "transcript-text" + (!localState.transcript ? " pb-muted" : ""),
-            "aria-live": "polite",
-            textContent: localState.transcript || "Spoken words will appear here.",
-          }),
-        ]),
-      ])
-    );
-
-    root.appendChild(
-      el("div", { className: "pb-card" }, [
-        el("h2", { className: "pb-h2", style: "margin-bottom: 12px;", textContent: "Or choose an option" }),
-        el("div", { style: "display: flex; flex-direction: column; gap: 12px;" }, [
-          UI.button({
-            label: "Received correctly / माल सही मिला",
-            variant: "primary",
-            iconName: "check-circle",
-            full: true,
-            onClick: function () {
-              localState.pendingOutcome = "confirmed";
-              localState.receivedQuantity = String(d.quantity);
-              localState.note = "";
-              localState.inputMode = "buttons";
-              localState.readbackText =
-                d.quantity + " " + d.unit + " sahi mile. Kya ye sahi hai?";
-              localState.mode = "CONFIRM_READBACK";
-              render();
-            },
-          }),
-          UI.button({
-            label: "Report a difference / कुछ गड़बड़ है",
-            variant: "secondary",
-            iconName: "alert-triangle",
-            full: true,
-            onClick: function () {
-              localState.pendingOutcome = "discrepancy";
-              localState.receivedQuantity = String(d.quantity);
-              localState.inputMode = "buttons";
-              localState.mode = "DISCREPANCY_FORM";
-              render();
-            },
-          }),
-          UI.button({
-            label: localState.showTypedFallback ? "Hide typed input" : "Type response instead",
-            variant: "ghost",
-            iconName: "keyboard",
-            full: true,
-            onClick: function () {
-              localState.showTypedFallback = !localState.showTypedFallback;
-              render();
-            },
-          }),
-        ]),
-      ])
-    );
+      ]),
+    ]);
 
     if (localState.showTypedFallback) {
       var typedBox = el("textarea", {
@@ -624,8 +601,8 @@
       });
       typedBox.value = localState.transcript;
 
-      root.appendChild(
-        el("div", { className: "pb-card" }, [
+      actionSubpanel.appendChild(
+        el("div", { className: "pb-subpanel" }, [
           el("div", { className: "form-group" }, [
             el("label", { for: "receiver-typed-input", textContent: "Type your response" }),
             typedBox,
@@ -646,6 +623,42 @@
         ])
       );
     }
+
+    root.appendChild(
+      el("div", { className: "pb-card" }, [
+        el("div", { className: "pb-voice-state-row" }, [
+          el("h2", { className: "pb-h2", textContent: "Your response" }),
+          UI.voiceStateBadge(localState.listening ? "listening" : "ready"),
+        ]),
+        el("div", { className: "mic-stage" }, [
+          el("div", { className: "mic-ring-wrap" }, ringKids),
+          el("div", {
+            className: "pb-h2",
+            textContent: localState.listening ? "Listening… speak now" : "Tap to speak",
+          }),
+          el("p", {
+            className: "pb-muted",
+            style: "margin-top: 4px; font-size: var(--t-meta);",
+            textContent: "Say 'maal mil gaya', or tell us what was different.",
+          }),
+          el("p", {
+            className: "pb-muted",
+            style: "font-size: var(--t-meta); margin-bottom: 0;",
+            textContent: "Audio isn't stored. Your browser's speech service processes it.",
+          }),
+          el("div", { className: "transcript-block" }, [
+            el("div", { className: "transcript-label", textContent: "What we heard" }),
+            el("div", {
+              id: "receiver-transcript-box",
+              className: "transcript-text" + (!localState.transcript ? " pb-muted" : ""),
+              "aria-live": "polite",
+              textContent: localState.transcript || "Spoken words will appear here.",
+            }),
+          ]),
+        ]),
+        actionSubpanel,
+      ])
+    );
   }
 
   async function init() {
