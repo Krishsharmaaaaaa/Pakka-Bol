@@ -151,7 +151,11 @@
     }).format(new Date());
   }
 
-  function buildDashboardTable(rows, includeWaiting) {
+  function buildDeliveryRowsTable(rows, opts) {
+    opts = opts || {};
+    var includeWaiting = Boolean(opts.includeWaiting);
+    var includeRecorded = Boolean(opts.includeRecorded);
+
     var tbody = el("tbody");
     rows.forEach(function (d) {
       var cells = [
@@ -177,12 +181,17 @@
       if (includeWaiting) {
         cells.push(
           el("td", {
-            className: "col-nowrap pb-muted",
+            className: "col-nowrap pb-muted tabular",
             textContent:
               d.status === "awaiting_receiver"
                 ? UI.waitingText(d.created_at, d.days_waiting)
                 : "—",
           })
+        );
+      }
+      if (includeRecorded) {
+        cells.push(
+          el("td", { className: "col-nowrap pb-muted" }, [UI.timeEl(d.created_at, false)])
         );
       }
       tbody.appendChild(el("tr", { className: "is-clickable" }, cells));
@@ -197,6 +206,9 @@
     ];
     if (includeWaiting) {
       headers.push(el("th", { textContent: "Waiting" }));
+    }
+    if (includeRecorded) {
+      headers.push(el("th", { textContent: "Recorded" }));
     }
 
     var table = el("div", { className: "pb-table-wrap" }, [
@@ -238,6 +250,20 @@
     });
 
     return el("div", {}, [table, mobile]);
+  }
+
+  function renderTableSkeleton(colCount) {
+    var tbody = el("tbody");
+    for (var r = 0; r < 3; r += 1) {
+      var tds = [];
+      for (var c = 0; c < colCount; c += 1) {
+        tds.push(el("td", {}, [el("div", { className: "skeleton-line" })]));
+      }
+      tbody.appendChild(el("tr", {}, tds));
+    }
+    return el("div", { className: "pb-table-wrap", "aria-busy": "true", "aria-label": "Loading deliveries" }, [
+      el("table", { className: "pb-table" }, [tbody]),
+    ]);
   }
 
   async function renderDashboard() {
@@ -376,7 +402,7 @@
             }),
           ]),
           attention.length
-            ? buildDashboardTable(attention, true)
+            ? buildDeliveryRowsTable(attention, { includeWaiting: true, includeRecorded: false })
             : el("div", { className: "pb-card pb-card-compact" }, [
                 el("p", {
                   className: "pb-muted",
@@ -399,7 +425,7 @@
             el("div", { className: "pb-section-head" }, [
               el("h2", { textContent: "Recently confirmed" }),
             ]),
-            buildDashboardTable(confirmed, false),
+            buildDeliveryRowsTable(confirmed, { includeWaiting: false, includeRecorded: false }),
           ])
         );
       }
@@ -432,28 +458,31 @@
   }
 
   async function renderDeliveries() {
-    viewRoot.appendChild(el("p", { className: "pb-muted", textContent: "Loading deliveries..." }));
+    viewRoot.appendChild(
+      el("div", { className: "page-header" }, [
+        el("div", {}, [
+          el("h1", { textContent: "Deliveries" }),
+          el("p", { className: "page-subtitle", textContent: "All recorded deliveries, newest first." }),
+        ]),
+        UI.button({
+          label: "Speak a delivery",
+          variant: "primary",
+          iconName: "mic",
+          onClick: function () {
+            navigate("new", { autoStartMic: false });
+          },
+        }),
+      ])
+    );
+    var skeletonNode = renderTableSkeleton(7);
+    viewRoot.appendChild(skeletonNode);
+
     try {
       var qs = state.filterStatus ? "?status=" + encodeURIComponent(state.filterStatus) : "";
       var deliveries = await apiFetch("/api/deliveries" + qs);
-      clearEl(viewRoot);
-
-      viewRoot.appendChild(
-        el("div", { className: "page-header" }, [
-          el("div", {}, [
-            el("h1", { textContent: "Deliveries" }),
-            el("p", { className: "page-subtitle", textContent: "All recorded deliveries, newest first." }),
-          ]),
-          UI.button({
-            label: "Speak a delivery",
-            variant: "primary",
-            iconName: "mic",
-            onClick: function () {
-              navigate("new", { autoStartMic: false });
-            },
-          }),
-        ])
-      );
+      if (skeletonNode.parentNode === viewRoot) {
+        viewRoot.removeChild(skeletonNode);
+      }
 
       var filters = [
         { label: "All", val: "" },
@@ -499,10 +528,27 @@
         return;
       }
 
-      viewRoot.appendChild(buildDashboardTable(deliveries, true));
+      viewRoot.appendChild(
+        buildDeliveryRowsTable(deliveries, { includeWaiting: true, includeRecorded: true })
+      );
     } catch (err) {
-      clearEl(viewRoot);
-      showError(err.message);
+      if (skeletonNode.parentNode === viewRoot) {
+        viewRoot.removeChild(skeletonNode);
+      }
+      viewRoot.appendChild(
+        UI.banner({
+          tone: "error",
+          title: "Could not load deliveries",
+          text: err.message,
+          actions: [
+            UI.button({
+              label: "Retry",
+              variant: "secondary",
+              onClick: renderRoute,
+            }),
+          ],
+        })
+      );
     }
   }
 
