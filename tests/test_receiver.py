@@ -243,3 +243,39 @@ def test_full_demo_end_to_end_flow(client):
         "discrepancy": 1,
     }
 
+
+def test_receiver_rate_limiting_only_applies_to_receiver_endpoints(client):
+    from backend.main import RECEIVER_RATE_LIMIT, reset_receiver_rate_limiter
+
+    reset_receiver_rate_limiter()
+    try:
+        token = _create_sample(client, "901")["token"]
+        for _ in range(RECEIVER_RATE_LIMIT):
+            r = client.get(f"/api/receiver/{token}")
+            assert r.status_code == 200
+
+        # 61st request on GET receiver endpoint is rate-limited
+        limited_get = client.get(f"/api/receiver/{token}")
+        assert limited_get.status_code == 429
+        assert limited_get.json()["field"] == "rate_limit"
+
+        # POST respond on receiver endpoint shares the receiver limiter -> 429
+        limited_post = client.post(
+            f"/api/receiver/{token}/respond",
+            json={
+                "outcome": "confirmed",
+                "received_quantity": 22,
+                "note": None,
+                "transcript": None,
+                "input_mode": "typed",
+            },
+        )
+        assert limited_post.status_code == 429
+
+        # Supplier / parser endpoints are NOT rate-limited
+        assert client.post("/api/parse", json={"text": "Ramesh ko 10 boxes"}).status_code == 200
+        assert client.get("/api/deliveries").status_code == 200
+    finally:
+        reset_receiver_rate_limiter()
+
+

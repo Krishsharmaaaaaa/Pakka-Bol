@@ -1,19 +1,22 @@
 # Pakka Bol — Project State
 
-- **Last Updated:** 2026-11-27 11:51 IST
-- **Current Phase:** P0 Complete (Code & Automated Tests Verified; Docker Build & Browser Mic/UI Marked UNVERIFIED for Local Host Verification)
-- **Git Branch:** `main` (local commits only; no remote pushed)
-- **Active Environment:** Windows + Python 3.12.10 + WSL 3.0.5.0 + Docker 29.9.3 / docker-compose v5.7.1
+- **Last Updated:** 2026-11-27 15:19 IST
+- **Current Design System:** v3 (Calm B2B Record UI on branch `ui-v3`, branched from `stable-before-ui-v3`)
+- **Current Checkpoint:** UI/UX V3 Complete (`36/36` pytest passing)
+- **Git Branch:** `ui-v3`
 
-## Component Status
-- Git & repo hygiene (`.gitattributes` LF, `.gitignore`, `.dockerignore`, `.env.example`, `requirements.txt`): **Complete**
-- `Dockerfile` & `docker-compose.yml`: **Complete (static `docker-compose config -q` passed; runtime Docker build/up BLOCKED / NOT VERIFIED in sandbox)**
-- `backend/db.py`, `backend/models.py`, `backend/parser.py`, `backend/replies.py`, `backend/seed.py`, `backend/main.py`: **Complete & tested (30 pytest tests passing)**
-- `frontend/index.html`, `frontend/style.css`, `frontend/app.js`, `frontend/voice.js`, `frontend/receiver.html`, `frontend/receiver.js`: **Complete & served (200 OK verified via live uvicorn probe; browser mic/TTS & visual layout UNVERIFIED in headless sandbox)**
-- `tests/test_parser.py`, `tests/test_replies.py`, `tests/test_api.py`, `tests/test_receiver.py`: **Complete (30/30 passing)**
-- `README.md`: **Complete**
+## File Map
+- `frontend/icons.svg` — 24x24 stroke icon sprite (14 symbols, referenced as `/static/icons.svg#...`)
+- `frontend/style.css` — `--pb-*` tokens, `@font-face "PB Devanagari"`, responsive shell (232px sidebar / 72px rail / 64px mobile bottom tab bar)
+- `frontend/index.html` — Supplier app shell, skip link, trust footer, native privacy `<dialog>`
+- `frontend/ui.js` — Shared DOM-safe components (`button`, `iconButton`, `badge`, `chip`, `banner`, `statTile`, `emptyState`, `bindDialog`, `formatINR`, `formatIST`, `waitingText`, `statusMeta`)
+- `frontend/app.js` — Hash router, Dashboard (launcher, 3 tiles, Needs attention, Recently confirmed, Empty state), Deliveries (7-col table + skeleton + retry), Delivery detail (statements, timeline, receiver link)
+- `frontend/voice.js` — Speak/Check/Save stepper, 7fr/5fr layout, Web Speech state machine, sticky `<dl>` details
+- `frontend/receiver.html` & `frontend/receiver.js` — 480px standalone `/r/<token>` receiver flow
+- `frontend/styleguide.html` — Unlinked static design & voice state reference
+- `tests/test_ui_static.py` & `tests/test_design_tokens.py` — Static asset/SVG/status checks & WCAG contrast verification
+- `backend/*`, `tests/test_*.py` — Preserved intact
 
-## Remaining for Team Local Verification
-1. Run `docker compose up --build` and clean-clone Docker test locally with Docker Desktop running.
-2. Execute the manual Chrome microphone / TTS / 360px responsive / two-window demo checklist.
-3. Confirm whether to proceed to P1 optional enhancements (`APPROVED: P1`) or prepare submission assets.
+## Known Issues & UNVERIFIED Items
+- Docker `docker compose up --build`: **BLOCKED / NOT VERIFIED** in sandbox (Docker Desktop pipe access denied; `docker-compose config -q` passed).
+- Live browser typed E2E, responsive viewports (`1440x900`, `1024x768`, `768x1024`, `360x800`), screenshots, and live microphone speech runs: **UNVERIFIED** (no headless browser or microphone in sandbox).

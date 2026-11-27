@@ -117,6 +117,7 @@ def test_frontend_routes_and_security_headers(client):
     assert r_index.status_code == 200
     assert "Pakka Bol" in r_index.text
     assert r_index.headers.get("X-Content-Type-Options") == "nosniff"
+    assert r_index.headers.get("Referrer-Policy") == "no-referrer"
     assert "default-src 'self'" in r_index.headers.get("Content-Security-Policy", "")
 
     for asset in ("/static/style.css", "/static/app.js", "/static/voice.js", "/static/receiver.js"):
@@ -135,13 +136,20 @@ def test_seed_demo_data_excluded_from_summary(tmp_path, monkeypatch):
 
     with TestClient(app) as c:
         listed = c.get("/api/deliveries").json()
-        assert len(listed) == 2
+        assert len(listed) == 3
         assert all(d["input_mode"] == "seed" for d in listed)
-        # Summary counts real rows only
+        # By default summary counts real rows only (zeros)
         assert c.get("/api/summary").json() == {
             "total": 0,
             "awaiting_receiver": 0,
             "receiver_confirmed": 0,
             "discrepancy": 0,
+        }
+        # With include_demo=true, counts reflect the 3 demo records
+        assert c.get("/api/summary?include_demo=true").json() == {
+            "total": 3,
+            "awaiting_receiver": 1,
+            "receiver_confirmed": 1,
+            "discrepancy": 1,
         }
 

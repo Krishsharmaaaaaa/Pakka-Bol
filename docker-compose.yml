@@ -9,7 +9,6 @@ services:
     environment:
       - DATA_DIR=/app/data
       - SUPPLIER_NAME=${SUPPLIER_NAME:-Demo Supplier}
-      - SEED_DEMO_DATA=${SEED_DEMO_DATA:-false}
+      - SEED_DEMO_DATA=${SEED_DEMO_DATA:-true}
       - PORT=8000
-      - WISPR_API_KEY=${WISPR_API_KEY:-}
     restart: unless-stopped

@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import secrets
 import sqlite3
+import time
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -49,13 +51,43 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Pakka Bol", version="0.1.0", lifespan=lifespan)
 
+# In-memory per-IP sliding-window rate limiter for public receiver token routes.
+# Note: This limit is per-process (in-memory); multi-worker deployments track
+# counts independently per worker. Supplier routes (/api/parse, /api/deliveries)
+# are intentionally not rate-limited.
+RECEIVER_RATE_LIMIT = 60
+RECEIVER_RATE_WINDOW = 60.0
+_receiver_rate_history: dict[str, list[float]] = defaultdict(list)
+
+
+def check_receiver_rate_limit(request: Request) -> None:
+    """Enforce a generous per-process, per-IP limit on receiver token endpoints."""
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    cutoff = now - RECEIVER_RATE_WINDOW
+    history = [t for t in _receiver_rate_history[client_ip] if t > cutoff]
+    if len(history) >= RECEIVER_RATE_LIMIT:
+        _receiver_rate_history[client_ip] = history
+        raise APIError(
+            "Too many requests from this IP address. Please wait a minute and try again.",
+            status_code=429,
+            field="rate_limit",
+        )
+    history.append(now)
+    _receiver_rate_history[client_ip] = history
+
+
+def reset_receiver_rate_limiter() -> None:
+    """Clear in-memory receiver rate-limit history (used by tests)."""
+    _receiver_rate_history.clear()
+
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
         "script-src 'self'; "
@@ -221,17 +253,28 @@ def api_get_delivery(delivery_id: int) -> dict:
 
 
 @app.get("/api/summary")
-def api_summary() -> dict[str, int]:
+def api_summary(
+    include_demo: bool = Query(default=False),
+) -> dict[str, int]:
     conn = get_connection()
     try:
-        rows = conn.execute(
-            """
-            SELECT status, COUNT(*) AS cnt
-            FROM deliveries
-            WHERE input_mode != 'seed'
-            GROUP BY status
-            """
-        ).fetchall()
+        if include_demo:
+            rows = conn.execute(
+                """
+                SELECT status, COUNT(*) AS cnt
+                FROM deliveries
+                GROUP BY status
+                """
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT status, COUNT(*) AS cnt
+                FROM deliveries
+                WHERE input_mode != 'seed'
+                GROUP BY status
+                """
+            ).fetchall()
         counts = {
             "total": 0,
             "awaiting_receiver": 0,
@@ -250,7 +293,8 @@ def api_summary() -> dict[str, int]:
 
 
 @app.get("/api/receiver/{token}")
-def api_get_receiver_delivery(token: str) -> dict:
+def api_get_receiver_delivery(token: str, request: Request) -> dict:
+    check_receiver_rate_limit(request)
     conn = get_connection()
     try:
         row = conn.execute(
@@ -283,7 +327,8 @@ def api_get_receiver_delivery(token: str) -> dict:
 
 
 @app.post("/api/receiver/{token}/respond", status_code=201)
-def api_receiver_respond(token: str, payload: ReceiverRespondRequest) -> dict:
+def api_receiver_respond(token: str, payload: ReceiverRespondRequest, request: Request) -> dict:
+    check_receiver_rate_limit(request)
     conn = get_connection()
     try:
         row = conn.execute(
