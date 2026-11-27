@@ -714,6 +714,7 @@
     }
 
     async function saveDelivery() {
+      if (localState.phase === "SAVING") return;
       var missing = getMissingFields();
       localState.fieldErrors = {};
       if (missing.length > 0) {
@@ -766,6 +767,10 @@
         localState.phase = "SAVED";
         deps.announce("Saved awaiting receiver");
         render();
+        var savedLink = document.getElementById("saved-receiver-link");
+        if (savedLink && typeof savedLink.focus === "function") {
+          savedLink.focus();
+        }
         speak("Delivery save ho gayi. Link bhejiye.");
       } catch (err) {
         localState.phase = "READBACK";
@@ -827,6 +832,24 @@
       return el("div", { className: "pb-stepper", "aria-label": "Progress" }, items);
     }
 
+    function currentVoiceStateKey() {
+      if (
+        localState.phase === "LISTENING" ||
+        localState.phase === "LISTENING_FOR_CONFIRMATION"
+      ) {
+        return "listening";
+      }
+      if (localState.phase === "PROCESSING" || localState.phase === "SAVING") {
+        return "processing";
+      }
+      if (localState.phase === "ASKING_MISSING" || localState.phase === "READBACK") {
+        return "check";
+      }
+      if (localState.phase === "SAVED") return "saved";
+      if (localState.phase === "FAILED") return "error";
+      return "ready";
+    }
+
     function renderSpeakCard() {
       if (localState.phase === "SAVED" && localState.savedRecord) {
         var rec = localState.savedRecord;
@@ -834,6 +857,10 @@
         var copyNote = el("span", { className: "pb-muted", "aria-live": "polite" });
 
         return el("div", { className: "pb-card" }, [
+          el("div", { className: "pb-voice-state-row" }, [
+            el("h2", { className: "pb-h2", textContent: "Saved" }),
+            UI.voiceStateBadge("saved", "Saved"),
+          ]),
           UI.banner({
             tone: "success",
             title: "Saved — awaiting receiver",
@@ -890,7 +917,12 @@
         ]);
       }
 
-      var cardChildren = [el("h2", { className: "pb-h2", textContent: "Speak" })];
+      var cardChildren = [
+        el("div", { className: "pb-voice-state-row" }, [
+          el("h2", { className: "pb-h2", textContent: "Speak" }),
+          UI.voiceStateBadge(currentVoiceStateKey()),
+        ]),
+      ];
 
       if (localState.errorMsg && localState.phase !== "FAILED") {
         cardChildren.push(
@@ -1047,27 +1079,27 @@
 
       cardChildren.push(el("div", { className: "mic-stage" }, micStageChildren));
 
-      // Asking Missing Question Card
+      // Asking Missing Question Section (hairline separated, no nested card)
       if (localState.phase === "ASKING_MISSING" && localState.askingField) {
         cardChildren.push(
-          el("div", { className: "pb-card pb-card-compact", style: "background: var(--pb-brand-tint); border-color: var(--pb-brand-border);" }, [
+          el("div", { className: "pb-subpanel pb-subpanel-accent" }, [
             el("div", {
               className: "pb-h2",
               textContent: MISSING_PROMPTS[localState.askingField] || localState.readbackText,
             }),
             el("p", {
               className: "pb-muted",
-              style: "margin: 4px 0 0; font-size: 14px;",
+              style: "margin: 4px 0 0; font-size: var(--t-meta);",
               textContent: MISSING_SUBS[localState.askingField] || "Speak or edit on the right.",
             }),
           ])
         );
       }
 
-      // Check Before Saving Card
+      // Check Before Saving Section (hairline separated, large tabular digits, no nested card)
       if (localState.phase === "READBACK" || localState.phase === "LISTENING_FOR_CONFIRMATION") {
         cardChildren.push(
-          el("div", { className: "pb-card pb-card-compact", style: "background: var(--pb-surface-2);" }, [
+          el("div", { className: "pb-subpanel pb-subpanel-accent" }, [
             el("div", { className: "pb-section-head", style: "margin-bottom: 8px;" }, [
               el("h3", { className: "pb-h3", textContent: "Check before saving" }),
               UI.iconButton({
@@ -1078,14 +1110,41 @@
                 },
               }),
             ]),
+            el("div", { className: "pb-readback-digits" }, [
+              el("div", {}, [
+                el("div", { className: "pb-readback-digit-label", textContent: "Quantity" }),
+                el("div", {
+                  className: "pb-readback-digit-val",
+                  textContent:
+                    (localState.fields.quantity || "—") +
+                    (localState.fields.unit ? " " + localState.fields.unit : ""),
+                }),
+              ]),
+              el("div", {}, [
+                el("div", { className: "pb-readback-digit-label", textContent: "Amount" }),
+                el("div", {
+                  className: "pb-readback-digit-val",
+                  textContent: localState.fields.amount
+                    ? deps.formatRupees(localState.fields.amount)
+                    : "—",
+                }),
+              ]),
+              el("div", {}, [
+                el("div", { className: "pb-readback-digit-label", textContent: "Challan" }),
+                el("div", {
+                  className: "pb-readback-digit-val",
+                  textContent: localState.fields.challan_number || "—",
+                }),
+              ]),
+            ]),
             el("p", {
-              style: "font-size: 18px; font-weight: 500; margin-bottom: 12px;",
+              style: "margin-bottom: 12px;",
               textContent: localState.readbackText,
             }),
             localState.phase === "LISTENING_FOR_CONFIRMATION"
               ? el("p", {
                   className: "pb-muted",
-                  style: "font-size: 14px; margin-bottom: 12px;",
+                  style: "font-size: var(--t-meta); margin-bottom: 12px;",
                   textContent: "Listening for your reply…",
                 })
               : null,
@@ -1094,6 +1153,7 @@
                 label: "Haan, sahi hai",
                 variant: "primary",
                 iconName: "check-circle",
+                busy: localState.phase === "SAVING",
                 onClick: saveDelivery,
               }),
               UI.button({
@@ -1110,7 +1170,7 @@
             ]),
             el("p", {
               className: "pb-muted",
-              style: "font-size: 13px; margin: 0;",
+              style: "font-size: var(--t-meta); margin: 0;",
               textContent: 'You can also say: haan, nahi, or "quantity 22 karo"',
             }),
           ])
