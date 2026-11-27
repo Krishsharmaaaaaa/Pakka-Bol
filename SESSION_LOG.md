@@ -9,3 +9,7 @@
 - **11:49 IST — Stages 4 & 5 Done:** Built `voice.js` (Web Speech state machine, 6s silence guard, 300ms echo guard, typed/sample fallback) and `receiver.html` + `receiver.js` (`/r/<token>`).
 - **11:50 IST — Stage 6 Verification:** Expanded tests to 30/30 passing (`pytest -v`); probed live `uvicorn` server on port 8019 (`200 OK` on health, index, static JS, receiver page). Confirmed Docker daemon pipe is blocked by sandbox (`BLOCKED / NOT VERIFIED`).
 - **11:51 IST — Stage 7 Finalization:** Wrote `README.md`, counted original code lines, updated trackers, and committed P0 to local `main` branch.
+
+## 2026-11-27 (UI/UX Redesign)
+- **13:28 IST — Stage 0 Complete:** Inspected repo, confirmed vanilla HTML/CSS/JS + FastAPI `/static` mount (`backend/main.py` untouched). Committed `data/.gitkeep` as baseline `fa7b87d`, created branch `ui-redesign`. Baseline `pytest -v` passed (30/30). Verified all Section 4 token contrast ratios pass WCAG AA (`ink/canvas 16.32:1`, `ink/surface 17.79:1`, `ink-3/canvas 5.49:1`, `on-brand/brand 9.93:1`, `pending 6.37:1`, `ok 6.49:1`, `diff 6.80:1`, `input-border/surface 3.43:1`).
+- **13:30 IST — CP1:** Created `frontend/icons.svg` (14 symbols, referenced via `/static/icons.svg#...` to preserve backend routes), rewrote `frontend/style.css` with `--pb-*` tokens, `PB Devanagari` `@font-face` (`size-adjust: 92%`), 232px sidebar / 72px tablet rail / 64px mobile bottom tabbar with raised Speak button, and updated `frontend/index.html` with skip link, trust footer, and native privacy `<dialog>`.

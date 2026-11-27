@@ -1,19 +1,21 @@
 # Pakka Bol — Project State
 
-- **Last Updated:** 2026-11-27 11:51 IST
-- **Current Phase:** P0 Complete (Code & Automated Tests Verified; Docker Build & Browser Mic/UI Marked UNVERIFIED for Local Host Verification)
-- **Git Branch:** `main` (local commits only; no remote pushed)
-- **Active Environment:** Windows + Python 3.12.10 + WSL 3.0.5.0 + Docker 29.9.3 / docker-compose v5.7.1
+- **Last Updated:** 2026-11-27 13:30 IST
+- **Current Design System:** v2 (B2B SaaS Redesign on branch `ui-redesign`)
+- **Current Checkpoint:** CP1 complete (Tokens, Devanagari font-face, SVG sprite, app shell)
+- **Git Branch:** `ui-redesign`
 
-## Component Status
-- Git & repo hygiene (`.gitattributes` LF, `.gitignore`, `.dockerignore`, `.env.example`, `requirements.txt`): **Complete**
-- `Dockerfile` & `docker-compose.yml`: **Complete (static `docker-compose config -q` passed; runtime Docker build/up BLOCKED / NOT VERIFIED in sandbox)**
-- `backend/db.py`, `backend/models.py`, `backend/parser.py`, `backend/replies.py`, `backend/seed.py`, `backend/main.py`: **Complete & tested (30 pytest tests passing)**
-- `frontend/index.html`, `frontend/style.css`, `frontend/app.js`, `frontend/voice.js`, `frontend/receiver.html`, `frontend/receiver.js`: **Complete & served (200 OK verified via live uvicorn probe; browser mic/TTS & visual layout UNVERIFIED in headless sandbox)**
-- `tests/test_parser.py`, `tests/test_replies.py`, `tests/test_api.py`, `tests/test_receiver.py`: **Complete (30/30 passing)**
-- `README.md`: **Complete**
+## File Map
+- `frontend/icons.svg` — 24x24 stroke icon sprite (14 symbols)
+- `frontend/style.css` — `--pb-*` tokens, `@font-face "PB Devanagari"`, responsive shell (sidebar / tablet rail / mobile bottom bar)
+- `frontend/index.html` — App shell, skip link, trust footer, native privacy `<dialog>`
+- `frontend/ui.js` — Pending (CP2)
+- `frontend/app.js` — Existing P0 implementation (to update in CP3 & CP5)
+- `frontend/voice.js` — Existing P0 implementation (to update in CP4)
+- `frontend/receiver.html`, `frontend/receiver.js` — Existing P0 implementation (to update in CP6)
+- `backend/*`, `tests/*` — Preserved intact
 
-## Remaining for Team Local Verification
-1. Run `docker compose up --build` and clean-clone Docker test locally with Docker Desktop running.
-2. Execute the manual Chrome microphone / TTS / 360px responsive / two-window demo checklist.
-3. Confirm whether to proceed to P1 optional enhancements (`APPROVED: P1`) or prepare submission assets.
+## Verification Status
+- `pytest -v`: Passing (30/30 on Stage 0; re-running at each CP)
+- Docker `docker compose up --build`: **BLOCKED / NOT VERIFIED** in sandbox (Docker Desktop pipe access denied)
+- Browser microphone & live speech: **UNVERIFIED** without microphone

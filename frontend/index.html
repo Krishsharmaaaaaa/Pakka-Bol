@@ -7,57 +7,83 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header class="mobile-header">
-    <div>
-      <strong class="brand-title">Pakka Bol</strong>
-      <span class="muted" style="font-size: 13px; margin-left: 8px;">Delivery Records</span>
-    </div>
-    <button type="button" class="btn btn-primary" id="mobile-quick-mic">
-      Mic
-    </button>
-  </header>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <div class="app-shell">
     <aside class="sidebar" aria-label="Primary navigation">
-      <div class="brand">
-        <p class="brand-title">Pakka Bol</p>
-        <p class="brand-subtitle">Speak. Verify. Confirm.</p>
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <rect x="1" y="6" width="2.5" height="6" rx="1" />
+            <rect x="5" y="3" width="2.5" height="10" rx="1" />
+            <rect x="9" y="5" width="2.5" height="8" rx="1" />
+            <rect x="13" y="2" width="2.5" height="12" rx="1" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <span class="brand-wordmark">Pakka Bol</span>
+          <span class="brand-tagline">Speak. Verify. Confirm.</span>
+        </div>
       </div>
+
       <nav class="nav-list">
-        <button type="button" class="nav-btn" data-route="dashboard">Dashboard</button>
-        <button type="button" class="nav-btn" data-route="new">New delivery</button>
-        <button type="button" class="nav-btn" data-route="deliveries">Deliveries</button>
-      </nav>
-      <div class="sidebar-mic-cta">
-        <button type="button" class="btn btn-primary" id="sidebar-quick-mic" style="width: 100%;">
-          Speak delivery
+        <button type="button" class="nav-btn" data-route="dashboard" aria-label="Dashboard">
+          <svg class="pb-icon" width="20" height="20" aria-hidden="true"><use href="/static/icons.svg#dashboard"></use></svg>
+          <span class="nav-label">Dashboard</span>
         </button>
-      </div>
+        <button type="button" class="nav-btn" data-route="new" aria-label="New delivery">
+          <svg class="pb-icon" width="20" height="20" aria-hidden="true"><use href="/static/icons.svg#mic"></use></svg>
+          <span class="nav-label">New delivery</span>
+        </button>
+        <button type="button" class="nav-btn" data-route="deliveries" aria-label="Deliveries">
+          <svg class="pb-icon" width="20" height="20" aria-hidden="true"><use href="/static/icons.svg#list"></use></svg>
+          <span class="nav-label">Deliveries</span>
+        </button>
+      </nav>
     </aside>
 
     <main class="main-area" id="main-content">
-      <div id="global-status" class="sr-only" aria-live="polite"></div>
-      <div id="global-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
-      <div id="view-root">
-        <p class="muted">Loading Pakka Bol...</p>
+      <div class="page">
+        <div id="global-status" class="sr-only" aria-live="polite"></div>
+        <div id="global-error" class="pb-banner pb-banner-error" role="alert" aria-live="assertive" hidden></div>
+        <div id="view-root">
+          <p class="pb-muted">Loading Pakka Bol...</p>
+        </div>
+
+        <footer class="trust-footer">
+          <span>Organised delivery record · Not a legal certificate · A receiver link proves possession of the link, not identity.</span>
+          <button type="button" class="trust-link-btn" id="open-privacy-dialog">About voice &amp; privacy</button>
+        </footer>
       </div>
-      <footer class="app-footer">
-        <p style="margin-bottom: 4px;">
-          Organised delivery record. Not a legal certificate. A receiver link proves possession of the link, not identity.
-        </p>
-        <p style="margin: 0;">
-          Privacy: Audio is never recorded or stored by Pakka Bol; only text transcripts are saved. Browser speech recognition sends audio to your browser vendor's service.
-        </p>
-      </footer>
     </main>
   </div>
 
   <nav class="mobile-tabbar" aria-label="Mobile navigation">
-    <button type="button" class="nav-btn" data-route="dashboard">Dashboard</button>
-    <button type="button" class="nav-btn" data-route="new">New</button>
-    <button type="button" class="nav-btn" data-route="deliveries">Deliveries</button>
+    <button type="button" class="mobile-tab-btn nav-btn" data-route="dashboard" aria-label="Dashboard">
+      <svg class="pb-icon" width="20" height="20" aria-hidden="true"><use href="/static/icons.svg#dashboard"></use></svg>
+      <span>Dashboard</span>
+    </button>
+    <button type="button" class="mobile-tab-speak nav-btn" data-route="new" aria-label="Speak a delivery">
+      <svg class="pb-icon" width="22" height="22" aria-hidden="true"><use href="/static/icons.svg#mic"></use></svg>
+      <span>Speak</span>
+    </button>
+    <button type="button" class="mobile-tab-btn nav-btn" data-route="deliveries" aria-label="Deliveries">
+      <svg class="pb-icon" width="20" height="20" aria-hidden="true"><use href="/static/icons.svg#list"></use></svg>
+      <span>Deliveries</span>
+    </button>
   </nav>
 
+  <dialog id="privacy-dialog" class="pb-dialog" aria-labelledby="privacy-dialog-title">
+    <h2 id="privacy-dialog-title" class="pb-h2" style="margin-bottom: 12px;">About voice &amp; privacy</h2>
+    <p>Audio is never recorded or stored by Pakka Bol; only the text transcript is saved in the record.</p>
+    <p>Browser speech recognition sends audio to your browser vendor's speech service and requires an active internet connection in Chrome-based browsers over localhost or HTTPS.</p>
+    <p>A saved record is an organised delivery record, not a legal certificate. A receiver link proves possession of the link, not the receiver's identity.</p>
+    <div class="btn-row" style="justify-content: flex-end; margin-top: 16px;">
+      <button type="button" class="pb-btn pb-btn-primary" id="close-privacy-dialog">Close</button>
+    </div>
+  </dialog>
+
+  <script src="/static/ui.js"></script>
   <script src="/static/voice.js"></script>
   <script src="/static/app.js"></script>
 </body>
