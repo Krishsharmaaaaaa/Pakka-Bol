@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pakka Bol — Voice-First Delivery Records</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="mobile-header">
+    <div>
+      <strong class="brand-title">Pakka Bol</strong>
+      <span class="muted" style="font-size: 13px; margin-left: 8px;">Delivery Records</span>
+    </div>
+    <button type="button" class="btn btn-primary" id="mobile-quick-mic">
+      Mic
+    </button>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <p class="brand-title">Pakka Bol</p>
+        <p class="brand-subtitle">Speak. Verify. Confirm.</p>
+      </div>
+      <nav class="nav-list">
+        <button type="button" class="nav-btn" data-route="dashboard">Dashboard</button>
+        <button type="button" class="nav-btn" data-route="new">New delivery</button>
+        <button type="button" class="nav-btn" data-route="deliveries">Deliveries</button>
+      </nav>
+      <div class="sidebar-mic-cta">
+        <button type="button" class="btn btn-primary" id="sidebar-quick-mic" style="width: 100%;">
+          Speak delivery
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-area" id="main-content">
+      <div id="global-status" class="sr-only" aria-live="polite"></div>
+      <div id="global-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+      <div id="view-root">
+        <p class="muted">Loading Pakka Bol...</p>
+      </div>
+      <footer class="app-footer">
+        <p style="margin-bottom: 4px;">
+          Organised delivery record. Not a legal certificate. A receiver link proves possession of the link, not identity.
+        </p>
+        <p style="margin: 0;">
+          Privacy: Audio is never recorded or stored by Pakka Bol; only text transcripts are saved. Browser speech recognition sends audio to your browser vendor's service.
+        </p>
+      </footer>
+    </main>
+  </div>
+
+  <nav class="mobile-tabbar" aria-label="Mobile navigation">
+    <button type="button" class="nav-btn" data-route="dashboard">Dashboard</button>
+    <button type="button" class="nav-btn" data-route="new">New</button>
+    <button type="button" class="nav-btn" data-route="deliveries">Deliveries</button>
+  </nav>
+
+  <script src="/static/voice.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    container_name: pakkabol
+    ports:
+      - "${PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - DATA_DIR=/app/data
+      - SUPPLIER_NAME=${SUPPLIER_NAME:-Demo Supplier}
+      - SEED_DEMO_DATA=${SEED_DEMO_DATA:-false}
+      - PORT=8000
+      - WISPR_API_KEY=${WISPR_API_KEY:-}
+    restart: unless-stopped

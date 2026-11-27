@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pakka Bol — Receiver Acknowledgement</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="receiver-container">
+    <header style="margin-bottom: 16px;">
+      <p class="brand-title">Pakka Bol</p>
+      <p class="muted" style="margin: 0;">Delivery Acknowledgement / डिलीवरी की पुष्टि</p>
+    </header>
+
+    <div id="receiver-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+    <div id="receiver-root">
+      <p class="muted">Loading delivery details...</p>
+    </div>
+
+    <footer class="app-footer">
+      <p style="margin-bottom: 4px;">
+        Organised delivery record. Not a legal certificate. This link does not verify who you are.
+      </p>
+      <p style="margin: 0;">
+        Privacy: Audio is never stored by Pakka Bol; only text transcripts are saved.
+      </p>
+    </footer>
+  </main>
+
+  <script src="/static/voice.js"></script>
+  <script src="/static/receiver.js"></script>
+</body>
+</html>

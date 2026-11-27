@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# SQLite runtime data
+data/*
+!data/.gitkeep
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.log
