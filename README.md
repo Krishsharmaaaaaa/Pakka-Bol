@@ -1,7 +1,7 @@
 # Pakka Bol
 
 Voice-first delivery recording and receiver acknowledgement for small Indian suppliers.
-Built by Team Neural (Krish Sharma, Riya) for the Scaler x Wispr Flow "India Runs on Voice" Hackathon (Round 2).
+Built for the Scaler x Wispr Flow India Runs on Voice hackathon (Round 2).
 
 ## What Pakka Bol Is (and Is Not)
 
@@ -32,7 +32,7 @@ We separate verified facts from untested assumptions, hypotheses, and future pla
   - We hypothesise that two-sided spoken acknowledgement is underserved, could reduce delivery-quantity disputes, and that receivers will respond via a lightweight link. **No customer interviews, pilots, willingness-to-pay data, or market-size figures exist yet.**
 - **FUTURE PLANS (P1 / P2):**
   - P1 (optional after P0): fuzzy customer suggestions, damaged-quantity extraction, aging highlights, void-with-reason, Hindi/English label toggle, printable view, `navigator.share` / `wa.me` share link, pitch/demo docs.
-  - P2 (future): optional `WISPR_API_KEY` adapter (off by default, showing "key not set" when unset), offline queue/PWA, more Indian languages, rate limiting, user accounts, OTP verification, hash chain, CSV/PDF export.
+  - P2 (future): offline queue/PWA, more Indian languages, user accounts, OTP verification, hash chain, CSV/PDF export.
 
 ---
 
@@ -48,6 +48,13 @@ docker compose up --build
 ```
 
 Then open: **http://localhost:8000**
+
+If port `8000` is already in use:
+
+```bash
+PORT=8001 docker compose up --build
+```
+Then open `http://localhost:8001`.
 
 To stop:
 
@@ -72,13 +79,16 @@ All environment variables are optional (see `.env.example`):
 |---|---|---|
 | `DATA_DIR` | `/app/data` (in Docker) / `./data` (local) | Directory storing SQLite file `pakkabol.db` |
 | `SUPPLIER_NAME` | `Demo Supplier` | Supplier name attached to new records |
-| `SEED_DEMO_DATA` | `false` | Set `true` to seed 3 demo records (`input_mode='seed'`) when DB is empty |
+| `SEED_DEMO_DATA` | `true` (in Docker) / `false` (local) | Seeds 3 demo records (`input_mode='seed'`) when DB is empty |
 | `PORT` | `8000` | HTTP server port |
-| `WISPR_API_KEY` | *(empty)* | Unused in P0/P1; reserved for optional P2 adapter |
 
-### Demo Data (`SEED_DEMO_DATA=true`)
+### Demo Data (`SEED_DEMO_DATA`)
 
-When `SEED_DEMO_DATA=true` and the database has zero rows, 3 demo records are inserted with `input_mode='seed'` (`DEMO-101` awaiting receiver, `DEMO-102` confirmed, `DEMO-103` 18-of-20 difference) and labelled **`Demo data (seed)`** in the UI. Seeded rows are **excluded from `/api/summary`** by default (`include_demo=false`) so demo data is never counted as real deliveries unless explicitly requested via `?include_demo=true`.
+`docker-compose.yml` sets `SEED_DEMO_DATA=true` by default so a first-time run starts with 3 clearly labelled **`Demo data`** records (`DEMO-101` awaiting receiver, `DEMO-102` confirmed, `DEMO-103` 18-of-20 difference). Real deliveries created later are counted together with demo rows on the dashboard and carry no demo label.
+
+- **Turn demo data off:** run `SEED_DEMO_DATA=false docker compose up --build`.
+- **Start with an empty database:** stop the container (`docker compose down`), remove `data/pakkabol.db`, and start with `SEED_DEMO_DATA=false docker compose up --build`.
+- **API behaviour:** `GET /api/summary` excludes `input_mode='seed'` by default (`include_demo=false`); the dashboard passes `?include_demo=true` whenever demo rows are present so tiles, the Needs-attention table, and the Deliveries list always agree.
 
 ---
 
@@ -179,3 +189,10 @@ python -m pytest -v
 - **Docker (`docker compose up --build` & clean-clone Docker test):** **BLOCKED / NOT VERIFIED** in this sandbox (`permission denied while trying to connect to the docker API at npipe:////./pipe/docker_engine`); `docker-compose config -q` passed static validation.
 
 See [docs/MANUAL_VOICE_CHECKLIST.md](docs/MANUAL_VOICE_CHECKLIST.md) for the full PASS / FAIL / NOT RUN manual browser & speech checklist.
+
+---
+
+## Built During the Hackathon
+
+- **Timeline in git history:** First commit on `2026-11-27 11:51 IST` (`176bbce`), followed by iterative UI/UX, security, and submission-readiness commits on `2026-11-27`.
+- **Implementation:** Built from scratch using FastAPI, SQLite, and vanilla HTML/CSS/JS with zero starter templates and zero external frontend frameworks or CDNs (7,410 lines across `backend/`, `frontend/`, and `tests/`).
