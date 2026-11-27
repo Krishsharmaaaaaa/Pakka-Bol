@@ -3,56 +3,37 @@
 (function () {
   "use strict";
 
+  var UI = window.PakkaUI;
+  var el = UI.el;
+  var clearEl = UI.clearEl;
+
   var root = document.getElementById("receiver-root");
   var errorBox = document.getElementById("receiver-error");
+  var statusLive = document.getElementById("receiver-status");
 
   function getToken() {
     var parts = window.location.pathname.split("/").filter(Boolean);
     return parts.length >= 2 && parts[0] === "r" ? decodeURIComponent(parts[1]) : "";
   }
 
-  function clearEl(node) {
-    while (node.firstChild) node.removeChild(node.firstChild);
-  }
-
-  function h(tag, attrs, children) {
-    var el = document.createElement(tag);
-    if (attrs) {
-      Object.keys(attrs).forEach(function (k) {
-        var v = attrs[k];
-        if (k === "className") el.className = v;
-        else if (k === "textContent") el.textContent = v;
-        else if (k === "hidden") el.hidden = Boolean(v);
-        else if (k === "disabled") el.disabled = Boolean(v);
-        else if (k.indexOf("on") === 0 && typeof v === "function") {
-          el.addEventListener(k.slice(2).toLowerCase(), v);
-        } else if (v !== null && v !== undefined) {
-          el.setAttribute(k, String(v));
-        }
-      });
-    }
-    if (children !== undefined && children !== null) {
-      var list = Array.isArray(children) ? children : [children];
-      list.forEach(function (c) {
-        if (c === null || c === undefined) return;
-        if (typeof c === "string" || typeof c === "number") {
-          el.appendChild(document.createTextNode(String(c)));
-        } else {
-          el.appendChild(c);
-        }
-      });
-    }
-    return el;
-  }
-
   function showError(msg) {
+    clearEl(errorBox);
     if (!msg) {
       errorBox.hidden = true;
-      errorBox.textContent = "";
       return;
     }
-    errorBox.textContent = msg;
     errorBox.hidden = false;
+    errorBox.appendChild(
+      UI.banner({
+        tone: "error",
+        title: "Check your response",
+        text: msg,
+      })
+    );
+  }
+
+  function announce(msg) {
+    if (statusLive) statusLive.textContent = msg;
   }
 
   async function apiFetch(url, options) {
@@ -90,25 +71,68 @@
     submittedResult: null,
   };
 
+  function statusPillForReceiver() {
+    if (localState.mode === "ALREADY_RESPONDED" && localState.delivery && localState.delivery.response) {
+      var prevOut = localState.delivery.response.outcome;
+      return el("span", {
+        className: "pb-badge " + (prevOut === "confirmed" ? "pb-badge-ok" : "pb-badge-diff"),
+      }, [
+        UI.icon(prevOut === "confirmed" ? "check-circle" : "alert-triangle", 14),
+        el("span", { textContent: "Response recorded" }),
+      ]);
+    }
+    if (localState.mode === "SUBMITTED" && localState.submittedResult) {
+      var subOut = localState.submittedResult.outcome;
+      return el("span", {
+        className: "pb-badge " + (subOut === "confirmed" ? "pb-badge-ok" : "pb-badge-diff"),
+      }, [
+        UI.icon(subOut === "confirmed" ? "check-circle" : "alert-triangle", 14),
+        el("span", { textContent: "Response recorded" }),
+      ]);
+    }
+    return el("span", { className: "pb-badge pb-badge-pending" }, [
+      UI.icon("clock", 14),
+      el("span", { textContent: "Awaiting your response" }),
+    ]);
+  }
+
   function deliverySummaryCard(d) {
-    return h("div", { className: "card" }, [
-      h("h1", { textContent: "Delivery details / डिलीवरी विवरण" }),
-      h("div", {
-        className: "banner banner-info",
+    return el("div", { className: "pb-card" }, [
+      el("div", { className: "pb-section-head", style: "margin-bottom: 12px;" }, [
+        el("h1", { className: "pb-h2", textContent: "From " + d.supplier_name }),
+        statusPillForReceiver(),
+      ]),
+      el("dl", { className: "pb-dl" }, [
+        el("div", { className: "pb-dl-row" }, [
+          el("dt", { className: "pb-dl-dt", textContent: "Customer" }),
+          el("dd", { className: "pb-dl-dd", textContent: d.customer }),
+        ]),
+        el("div", { className: "pb-dl-row" }, [
+          el("dt", { className: "pb-dl-dt", textContent: "Item" }),
+          el("dd", { className: "pb-dl-dd", textContent: d.item }),
+        ]),
+        el("div", { className: "pb-dl-row" }, [
+          el("dt", { className: "pb-dl-dt", textContent: "Quantity" }),
+          el("dd", { className: "pb-dl-dd tabular", textContent: d.quantity + " " + d.unit }),
+        ]),
+        el("div", { className: "pb-dl-row" }, [
+          el("dt", { className: "pb-dl-dt", textContent: "Amount" }),
+          el("dd", { className: "pb-dl-dd tabular", textContent: UI.formatINR(d.amount) }),
+        ]),
+        el("div", { className: "pb-dl-row" }, [
+          el("dt", { className: "pb-dl-dt", textContent: "Challan" }),
+          el("dd", { className: "pb-dl-dd tabular", textContent: d.challan_number }),
+        ]),
+        el("div", { className: "pb-dl-row" }, [
+          el("dt", { className: "pb-dl-dt", textContent: "Recorded" }),
+          el("dd", { className: "pb-dl-dd" }, [UI.timeEl(d.created_at, true)]),
+        ]),
+      ]),
+      el("p", {
+        className: "pb-muted",
+        style: "font-size: 13px; margin: 12px 0 0;",
         textContent: "This link does not verify who you are.",
       }),
-      h("p", {}, [h("strong", { textContent: "Supplier: " }), d.supplier_name]),
-      h("p", {}, [h("strong", { textContent: "Customer: " }), d.customer]),
-      h("p", {}, [h("strong", { textContent: "Goods: " }), d.quantity + " " + d.unit + " (" + d.item + ")"]),
-      h("p", {}, [
-        h("strong", { textContent: "Amount: " }),
-        "Rs. " + Number(d.amount).toLocaleString("en-IN"),
-      ]),
-      h("p", {}, [h("strong", { textContent: "Challan number: " }), d.challan_number]),
-      h("p", { style: "margin-bottom: 0;" }, [
-        h("strong", { textContent: "Recorded at: " }),
-        d.created_at_ist,
-      ]),
     ]);
   }
 
@@ -117,12 +141,13 @@
     window.PakkaVoice.stopAll();
     showError("");
     localState.listening = true;
+    announce("Listening for receiver response");
     render();
 
     window.PakkaVoice.listenOnce({
-      onInterim: function (txt) {
+      onInterim: function (finalTxt, interimTxt) {
         var box = document.getElementById("receiver-transcript-box");
-        if (box) box.textContent = txt;
+        if (box) box.textContent = (finalTxt + " " + interimTxt).trim();
       },
       onResult: function (finalTxt) {
         localState.listening = false;
@@ -149,7 +174,6 @@
 
     try {
       var d = localState.delivery;
-      var context = isConfirmReply ? "receiver_confirm" : "receiver_confirm";
       var res = await apiFetch("/api/interpret-reply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -163,7 +187,7 @@
               localState.receivedQuantity !== "" ? Number(localState.receivedQuantity) : d.quantity,
             note: localState.note,
           },
-          context: context,
+          context: "receiver_confirm",
         }),
       });
 
@@ -183,7 +207,7 @@
           return;
         }
         localState.unclearCount += 1;
-        showError("Samajh nahi aaya. Haan bolein ya neeche button dabayein.");
+        showError("Samajh nahi aaya. Say haan or tap a button below.");
         render();
         return;
       }
@@ -195,6 +219,7 @@
         localState.readbackText =
           d.customer + " ke " + d.quantity + " " + d.unit + " sahi mile. Kya ye sahi hai?";
         localState.mode = "CONFIRM_READBACK";
+        announce(localState.readbackText);
         render();
         if (inputMode === "voice" && window.PakkaVoice) {
           window.PakkaVoice.speak(localState.readbackText, function () {
@@ -214,7 +239,7 @@
       }
 
       localState.unclearCount += 1;
-      showError("Samajh nahi aaya. 'Maal mil gaya' ya '20 aaye, 2 toote hue' bolein, ya neeche buttons use karein.");
+      showError("Samajh nahi aaya. Say 'maal mil gaya' or '20 aaye, 2 toote hue', or use the buttons below.");
       render();
     } catch (err) {
       showError(err.message);
@@ -231,6 +256,7 @@
       res.readback_text ||
       localState.receivedQuantity + " " + d.unit + " mile (" + localState.note + "). Kya ye sahi hai?";
     localState.mode = "CONFIRM_READBACK";
+    announce(localState.readbackText);
     render();
     if (inputMode === "voice" && window.PakkaVoice) {
       window.PakkaVoice.speak(localState.readbackText, function () {
@@ -245,7 +271,6 @@
 
   async function submitResponse() {
     showError("");
-    var d = localState.delivery;
     var qty = parseInt(localState.receivedQuantity, 10);
     if (isNaN(qty) || qty < 0) {
       showError("Please enter a valid received quantity (0 or more).");
@@ -266,6 +291,7 @@
       });
       localState.submittedResult = res;
       localState.mode = "SUBMITTED";
+      announce("Response recorded");
       render();
       if (window.PakkaVoice) {
         window.PakkaVoice.speak("Dhanyavaad. Aapka jawab record ho gaya hai.");
@@ -279,16 +305,17 @@
     clearEl(root);
 
     if (localState.mode === "LOADING") {
-      root.appendChild(h("p", { className: "muted", textContent: "Loading delivery details..." }));
+      root.appendChild(el("p", { className: "pb-muted", textContent: "Loading delivery details..." }));
       return;
     }
 
     if (localState.mode === "INVALID") {
       root.appendChild(
-        h("div", { className: "card" }, [
-          h("h1", { textContent: "Link not found" }),
-          h("p", {
-            className: "muted",
+        el("div", { className: "pb-card" }, [
+          el("h1", { className: "pb-h2", style: "margin-bottom: 8px;", textContent: "Link not found" }),
+          el("p", {
+            className: "pb-muted",
+            style: "margin: 0;",
             textContent: "This delivery link is invalid or unavailable.",
           }),
         ])
@@ -302,24 +329,30 @@
     if (localState.mode === "ALREADY_RESPONDED") {
       var prev = d.response;
       root.appendChild(
-        h("div", { className: "card" }, [
-          h("h2", { textContent: "Already responded" }),
-          h("p", {
-            className: "muted",
-            textContent: "A response has already been recorded for this delivery. No further changes are allowed.",
+        el("div", { className: "pb-card" }, [
+          el("div", { className: "pb-section-head", style: "margin-bottom: 8px;" }, [
+            el("h2", { className: "pb-h2", textContent: "Already responded" }),
+            UI.icon("lock", 18),
+          ]),
+          el("p", {
+            className: "pb-muted",
+            textContent: "This response can't be changed.",
           }),
           prev
-            ? h("div", {}, [
-                h("p", {}, [
-                  h("strong", { textContent: "Outcome: " }),
-                  prev.outcome === "confirmed" ? "Confirmed" : "Difference reported",
+            ? el("div", {}, [
+                el("p", {}, [
+                  el("strong", { textContent: "Outcome: " }),
+                  prev.outcome === "confirmed" ? "Receiver confirmed" : "Difference reported",
                 ]),
-                h("p", {}, [
-                  h("strong", { textContent: "Received quantity: " }),
+                el("p", { className: "tabular" }, [
+                  el("strong", { textContent: "Received quantity: " }),
                   prev.received_quantity + " " + d.unit,
                 ]),
-                prev.note ? h("p", {}, [h("strong", { textContent: "Note: " }), prev.note]) : null,
-                h("p", {}, [h("strong", { textContent: "Responded at: " }), prev.responded_at_ist]),
+                prev.note ? el("p", {}, [el("strong", { textContent: "Note: " }), prev.note]) : null,
+                el("p", { style: "margin-bottom: 0;" }, [
+                  el("strong", { textContent: "Recorded at: " }),
+                  UI.timeEl(prev.responded_at, true),
+                ]),
               ])
             : null,
         ])
@@ -330,20 +363,21 @@
     if (localState.mode === "SUBMITTED" && localState.submittedResult) {
       var r = localState.submittedResult;
       root.appendChild(
-        h("div", { className: "card" }, [
-          h("div", {
-            className: "banner banner-success",
-            textContent: "Dhanyavaad! Your response has been recorded.",
+        el("div", { className: "pb-card" }, [
+          UI.banner({
+            tone: r.outcome === "confirmed" ? "success" : "error",
+            title: "Response recorded",
+            text: "Dhanyavaad. This response can't be changed.",
           }),
-          h("p", {}, [
-            h("strong", { textContent: "Recorded outcome: " }),
-            r.outcome === "confirmed" ? "Maal sahi mila (Confirmed)" : "Difference reported",
+          el("p", {}, [
+            el("strong", { textContent: "Outcome: " }),
+            r.outcome === "confirmed" ? "Receiver confirmed" : "Difference reported",
           ]),
-          h("p", {}, [
-            h("strong", { textContent: "Received quantity: " }),
+          el("p", { className: "tabular" }, [
+            el("strong", { textContent: "Received quantity: " }),
             r.received_quantity + " " + d.unit,
           ]),
-          r.note ? h("p", {}, [h("strong", { textContent: "Note: " }), r.note]) : null,
+          r.note ? el("p", { style: "margin-bottom: 0;" }, [el("strong", { textContent: "Note: " }), r.note]) : null,
         ])
       );
       return;
@@ -351,23 +385,34 @@
 
     if (localState.mode === "CONFIRM_READBACK") {
       root.appendChild(
-        h("div", { className: "card" }, [
-          h("h2", { textContent: "Confirm your response / पुष्टि करें" }),
-          h("p", {
-            style: "font-size: 18px; font-weight: 600;",
+        el("div", { className: "pb-card" }, [
+          el("div", { className: "pb-section-head", style: "margin-bottom: 8px;" }, [
+            el("h2", { className: "pb-h2", textContent: "Check before saving" }),
+            UI.iconButton({
+              iconName: "volume",
+              label: "Hear again",
+              onClick: function () {
+                if (window.PakkaVoice) window.PakkaVoice.speak(localState.readbackText);
+              },
+            }),
+          ]),
+          el("p", {
+            style: "font-size: 18px; font-weight: 500; margin-bottom: 16px;",
             textContent: localState.readbackText,
           }),
-          h("div", { className: "btn-row" }, [
-            h("button", {
-              type: "button",
-              className: "btn btn-success",
-              textContent: "Haan — Confirm & Submit",
+          el("div", { className: "btn-row", style: "flex-direction: column; align-items: stretch;" }, [
+            UI.button({
+              label: "Haan, sahi hai",
+              variant: "primary",
+              iconName: "check-circle",
+              full: true,
               onClick: submitResponse,
             }),
-            h("button", {
-              type: "button",
-              className: "btn btn-danger",
-              textContent: "Nahi — Change answer",
+            UI.button({
+              label: "Nahi, badlo",
+              variant: "secondary",
+              iconName: "pencil",
+              full: true,
               onClick: function () {
                 if (window.PakkaVoice) window.PakkaVoice.stopAll();
                 localState.mode = "DISCREPANCY_FORM";
@@ -375,10 +420,11 @@
               },
             }),
             speechAvailable
-              ? h("button", {
-                  type: "button",
-                  className: "btn",
-                  textContent: localState.listening ? "Listening..." : "Speak Haan / Nahi",
+              ? UI.button({
+                  label: localState.listening ? "Listening…" : "Speak Haan or Nahi",
+                  variant: "ghost",
+                  iconName: "mic",
+                  full: true,
                   onClick: function () {
                     startReceiverVoice(true);
                   },
@@ -391,39 +437,38 @@
     }
 
     if (localState.mode === "DISCREPANCY_FORM") {
-      var qtyInput = h("input", {
+      var qtyInput = el("input", {
         id: "disc-qty",
         type: "number",
         min: "0",
-        className: "input",
+        className: "pb-input",
         value: localState.receivedQuantity,
       });
-      var noteInput = h("textarea", {
+      var noteInput = el("textarea", {
         id: "disc-note",
-        className: "textarea",
+        className: "pb-textarea",
         placeholder: "e.g. 2 boxes toote hue mile, ya maal nahi aaya",
       });
       noteInput.value = localState.note;
 
       root.appendChild(
-        h("div", { className: "card" }, [
-          h("h2", { textContent: "Report a difference / अंतर बताएं" }),
-          h("div", { className: "form-group" }, [
-            h("label", {
+        el("div", { className: "pb-card" }, [
+          el("h2", { className: "pb-h2", style: "margin-bottom: 12px;", textContent: "Report a difference" }),
+          el("div", { className: "form-group" }, [
+            el("label", {
               for: "disc-qty",
               textContent: "Received quantity (expected " + d.quantity + " " + d.unit + ")",
             }),
             qtyInput,
           ]),
-          h("div", { className: "form-group" }, [
-            h("label", { for: "disc-note", textContent: "Note / क्या गड़बड़ है?" }),
+          el("div", { className: "form-group" }, [
+            el("label", { for: "disc-note", textContent: "Note (what was damaged or missing)" }),
             noteInput,
           ]),
-          h("div", { className: "btn-row" }, [
-            h("button", {
-              type: "button",
-              className: "btn btn-primary",
-              textContent: "Review & Confirm",
+          el("div", { className: "btn-row" }, [
+            UI.button({
+              label: "Review and confirm",
+              variant: "primary",
               onClick: function () {
                 localState.pendingOutcome = "discrepancy";
                 localState.receivedQuantity = qtyInput.value;
@@ -442,10 +487,9 @@
                 render();
               },
             }),
-            h("button", {
-              type: "button",
-              className: "btn",
-              textContent: "Back",
+            UI.button({
+              label: "Back",
+              variant: "secondary",
               onClick: function () {
                 localState.mode = "INITIAL";
                 render();
@@ -457,48 +501,65 @@
       return;
     }
 
-    // INITIAL MODE: Prominent Mic + Large Buttons + Typed Fallback
-    root.appendChild(
-      h("div", { className: "card mic-hero" }, [
-        h("button", {
+    // INITIAL MODE: Voice Block First, then Two Stacked Buttons, then Typed Fallback
+    var ringKids = [];
+    if (localState.listening) {
+      ringKids.push(el("span", { className: "pulse-ring", "aria-hidden": "true" }));
+      ringKids.push(el("span", { className: "pulse-ring pulse-ring-2", "aria-hidden": "true" }));
+    }
+    ringKids.push(
+      el(
+        "button",
+        {
           type: "button",
-          className: "mic-btn" + (localState.listening ? " is-listening" : ""),
-          textContent: localState.listening ? "Listening..." : "Bolkar batayein",
-          "aria-label": "Speak receiver response",
+          className: "mic-hero-btn receiver-mic-btn" + (localState.listening ? " is-listening" : ""),
+          "aria-label": localState.listening ? "Tap to stop" : "Tap to speak response",
           onClick: function () {
             startReceiverVoice(false);
           },
+        },
+        [UI.icon(localState.listening ? "stop" : "mic", 32)]
+      )
+    );
+
+    root.appendChild(
+      el("div", { className: "pb-card mic-stage" }, [
+        el("div", { className: "mic-ring-wrap" }, ringKids),
+        el("div", {
+          className: "pb-h2",
+          textContent: localState.listening ? "Listening… speak now" : "Tap to speak",
         }),
-        h("div", {
-          className: "mic-state-label",
-          textContent: localState.listening ? "Listening..." : "Speak or tap below",
+        el("p", {
+          className: "pb-muted",
+          style: "margin-top: 4px; font-size: 14px;",
+          textContent: "Say 'maal mil gaya', or tell us what was different.",
         }),
-        h("p", {
-          className: "muted",
-          textContent:
-            "Say 'Maal mil gaya' OR '22 boxes mein se 20 aaye, 2 toote hue' OR 'Nahi mila'.",
+        el("p", {
+          className: "pb-muted",
+          style: "font-size: 13px; margin-bottom: 0;",
+          textContent: "Audio isn't stored. Your browser's speech service processes it.",
         }),
-        h(
-          "div",
-          {
+        el("div", { className: "transcript-block" }, [
+          el("div", { className: "transcript-label", textContent: "What we heard" }),
+          el("div", {
             id: "receiver-transcript-box",
-            className: "transcript-box",
+            className: "transcript-text" + (!localState.transcript ? " pb-muted" : ""),
             "aria-live": "polite",
-          },
-          localState.transcript || "Spoken words will appear here..."
-        ),
+            textContent: localState.transcript || "Spoken words will appear here.",
+          }),
+        ]),
       ])
     );
 
     root.appendChild(
-      h("div", { className: "card" }, [
-        h("h2", { textContent: "Or choose an option" }),
-        h("div", { className: "btn-row" }, [
-          h("button", {
-            type: "button",
-            className: "btn btn-success",
-            style: "flex: 1;",
-            textContent: "Maal sahi mila (Confirm)",
+      el("div", { className: "pb-card" }, [
+        el("h2", { className: "pb-h2", style: "margin-bottom: 12px;", textContent: "Or choose an option" }),
+        el("div", { style: "display: flex; flex-direction: column; gap: 12px;" }, [
+          UI.button({
+            label: "Received correctly / माल सही मिला",
+            variant: "primary",
+            iconName: "check-circle",
+            full: true,
             onClick: function () {
               localState.pendingOutcome = "confirmed";
               localState.receivedQuantity = String(d.quantity);
@@ -510,11 +571,11 @@
               render();
             },
           }),
-          h("button", {
-            type: "button",
-            className: "btn btn-danger",
-            style: "flex: 1;",
-            textContent: "Kuch gadbad hai (Report difference)",
+          UI.button({
+            label: "Report a difference / कुछ गड़बड़ है",
+            variant: "secondary",
+            iconName: "alert-triangle",
+            full: true,
             onClick: function () {
               localState.pendingOutcome = "discrepancy";
               localState.receivedQuantity = String(d.quantity);
@@ -523,12 +584,11 @@
               render();
             },
           }),
-        ]),
-        h("div", { style: "margin-top: 12px;" }, [
-          h("button", {
-            type: "button",
-            className: "btn-link",
-            textContent: localState.showTypedFallback ? "Hide typed box" : "Type response instead",
+          UI.button({
+            label: localState.showTypedFallback ? "Hide typed input" : "Type response instead",
+            variant: "ghost",
+            iconName: "keyboard",
+            full: true,
             onClick: function () {
               localState.showTypedFallback = !localState.showTypedFallback;
               render();
@@ -539,23 +599,23 @@
     );
 
     if (localState.showTypedFallback) {
-      var typedBox = h("textarea", {
+      var typedBox = el("textarea", {
         id: "receiver-typed-input",
-        className: "textarea",
-        placeholder: "Type e.g. 'maal mil gaya' or '20 aaye, 2 toote hue'",
+        className: "pb-textarea",
+        placeholder: "Type e.g. 'maal mil gaya' or '18 boxes aaye, 2 toote hue'",
       });
       typedBox.value = localState.transcript;
 
       root.appendChild(
-        h("div", { className: "card" }, [
-          h("div", { className: "form-group" }, [
-            h("label", { for: "receiver-typed-input", textContent: "Type your response" }),
+        el("div", { className: "pb-card" }, [
+          el("div", { className: "form-group" }, [
+            el("label", { for: "receiver-typed-input", textContent: "Type your response" }),
             typedBox,
           ]),
-          h("button", {
-            type: "button",
-            className: "btn btn-primary",
-            textContent: "Submit typed response",
+          UI.button({
+            label: "Understand response",
+            variant: "primary",
+            full: true,
             onClick: function () {
               var val = typedBox.value.trim();
               if (!val) {

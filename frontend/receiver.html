@@ -3,31 +3,42 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pakka Bol — Receiver Acknowledgement</title>
+  <title>Pakka Bol — Delivery Acknowledgement</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main class="receiver-container">
+  <a class="skip-link" href="#receiver-root">Skip to main content</a>
+
+  <main class="receiver-shell">
     <header style="margin-bottom: 16px;">
-      <p class="brand-title">Pakka Bol</p>
-      <p class="muted" style="margin: 0;">Delivery Acknowledgement / डिलीवरी की पुष्टि</p>
+      <div class="brand-lockup" style="padding: 0;">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <rect x="1" y="6" width="2.5" height="6" rx="1" />
+            <rect x="5" y="3" width="2.5" height="10" rx="1" />
+            <rect x="9" y="5" width="2.5" height="8" rx="1" />
+            <rect x="13" y="2" width="2.5" height="12" rx="1" />
+          </svg>
+        </span>
+        <div>
+          <span class="brand-wordmark">Pakka Bol</span>
+          <span class="brand-tagline">Delivery acknowledgement</span>
+        </div>
+      </div>
     </header>
 
-    <div id="receiver-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+    <div id="receiver-status" class="sr-only" aria-live="polite"></div>
+    <div id="receiver-error" class="pb-banner pb-banner-error" role="alert" aria-live="assertive" hidden></div>
     <div id="receiver-root">
-      <p class="muted">Loading delivery details...</p>
+      <p class="pb-muted">Loading delivery details...</p>
     </div>
 
-    <footer class="app-footer">
-      <p style="margin-bottom: 4px;">
-        Organised delivery record. Not a legal certificate. This link does not verify who you are.
-      </p>
-      <p style="margin: 0;">
-        Privacy: Audio is never stored by Pakka Bol; only text transcripts are saved.
-      </p>
+    <footer class="trust-footer">
+      <span>This link does not verify who you are · Organised delivery record · Not a legal certificate · Audio isn't stored. Your browser's speech service processes it.</span>
     </footer>
   </main>
 
+  <script src="/static/ui.js"></script>
   <script src="/static/voice.js"></script>
   <script src="/static/receiver.js"></script>
 </body>

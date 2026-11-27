@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-11-27 13:33 IST
 - **Current Design System:** v2 (B2B SaaS Redesign on branch `ui-redesign`)
-- **Current Checkpoint:** CP5 complete (Deliveries 7-col table, 3 skeleton rows, error retry, Detail statements/timeline)
+- **Current Checkpoint:** CP6 complete (Receiver /r/<token> 480px mobile-first redesign, stacked buttons, locked state)
 - **Git Branch:** `ui-redesign`
 
 ## File Map
