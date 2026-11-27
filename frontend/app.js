@@ -753,17 +753,28 @@
         );
       }
 
-      // Statements side by side
+      // Statements side by side — using pb-dl for clean definition list layout
       var modeLabel = { voice: "Voice", typed: "Typed", sample: "Sample", buttons: "Buttons", seed: "Demo seed" };
+
+      function dlRow(term, value, extraClass) {
+        return el("div", { className: "pb-dl-row" }, [
+          el("dt", { className: "pb-dl-dt", textContent: term }),
+          el("dd", { className: "pb-dl-dd tabular" + (extraClass ? " " + extraClass : "") }, [value]),
+        ]);
+      }
+
+      var supplierDl = el("dl", { className: "pb-dl" }, [
+        dlRow("Supplier", d.supplier_name, ""),
+        dlRow("Customer", d.customer, ""),
+        dlRow("Goods", d.quantity + " " + d.unit + " (" + d.item + ")", ""),
+        dlRow("Amount", UI.formatINR(d.amount), ""),
+        dlRow("Input mode", modeLabel[d.input_mode] || d.input_mode, ""),
+        dlRow("Recorded", UI.timeEl(d.created_at, true), ""),
+      ]);
       var supplierCard = el("div", { className: "pb-card", style: "margin-bottom: 0;" }, [
         el("h2", { className: "pb-h2", style: "margin-bottom: 12px;", textContent: "Supplier statement" }),
-        el("p", {}, [el("strong", { textContent: "Supplier: " }), d.supplier_name]),
-        el("p", {}, [el("strong", { textContent: "Customer: " }), d.customer]),
-        el("p", { className: "tabular" }, [el("strong", { textContent: "Goods: " }), d.quantity + " " + d.unit + " (" + d.item + ")"]),
-        el("p", { className: "tabular" }, [el("strong", { textContent: "Amount: " }), UI.formatINR(d.amount)]),
-        el("p", {}, [el("strong", { textContent: "Input mode: " }), modeLabel[d.input_mode] || d.input_mode]),
-        el("p", {}, [el("strong", { textContent: "Recorded: " }), UI.timeEl(d.created_at, true)]),
-        el("div", { className: "quote-block" }, [
+        supplierDl,
+        el("div", { className: "quote-block pb-subpanel" }, [
           el("div", { className: "transcript-label", textContent: "What was heard (text only, audio not stored)" }),
           el("div", { className: "transcript-text", textContent: d.original_transcript }),
         ]),
@@ -778,30 +789,19 @@
         );
       } else {
         var r = d.receiver_response;
-        receiverCard.appendChild(
-          el("p", {}, [
-            el("strong", { textContent: "Outcome: " }),
-            r.outcome === "confirmed" ? "Receiver confirmed" : "Difference reported",
-          ])
-        );
-        receiverCard.appendChild(
-          el("p", { className: "tabular" }, [
-            el("strong", { textContent: "Received quantity: " }),
-            r.received_quantity + " " + d.unit,
-          ])
-        );
+        var receiverDl = el("dl", { className: "pb-dl" }, [
+          dlRow("Outcome", r.outcome === "confirmed" ? "Receiver confirmed" : "Difference reported", ""),
+          dlRow("Received quantity", r.received_quantity + " " + d.unit, ""),
+          dlRow("Input mode", modeLabel[r.input_mode] || r.input_mode, ""),
+          dlRow("Responded", UI.timeEl(r.responded_at, true), ""),
+        ]);
         if (r.note) {
-          receiverCard.appendChild(el("p", {}, [el("strong", { textContent: "Note: " }), r.note]));
+          receiverDl.appendChild(dlRow("Note", r.note, ""));
         }
-        receiverCard.appendChild(
-          el("p", {}, [el("strong", { textContent: "Input mode: " }), modeLabel[r.input_mode] || r.input_mode])
-        );
-        receiverCard.appendChild(
-          el("p", {}, [el("strong", { textContent: "Responded: " }), UI.timeEl(r.responded_at, true)])
-        );
+        receiverCard.appendChild(receiverDl);
         if (r.transcript) {
           receiverCard.appendChild(
-            el("div", { className: "quote-block" }, [
+            el("div", { className: "quote-block pb-subpanel" }, [
               el("div", { className: "transcript-label", textContent: "Receiver transcript" }),
               el("div", { className: "transcript-text", textContent: r.transcript }),
             ])
@@ -813,13 +813,13 @@
         el("div", { className: "statements-grid" }, [supplierCard, receiverCard])
       );
 
-      // Timeline
+      // Timeline — flat divider rows, no box per item
       var timelineList = el("ul", { className: "timeline-list" });
       (d.timeline || []).forEach(function (ev) {
         timelineList.appendChild(
           el("li", { className: "timeline-item" }, [
-            el("strong", { textContent: ev.label }),
-            el("span", { className: "pb-muted" }, [UI.timeEl(ev.at, true)]),
+            el("span", { textContent: ev.label }),
+            el("span", { className: "pb-muted tabular" }, [UI.timeEl(ev.at, true)]),
           ])
         );
       });
@@ -838,7 +838,7 @@
         ])
       );
 
-      // Receiver Link Card
+      // Receiver Link — subpanel inside a card
       var linkCopyNote = el("span", { className: "pb-muted", "aria-live": "polite" });
       viewRoot.appendChild(
         el("div", { className: "pb-card" }, [

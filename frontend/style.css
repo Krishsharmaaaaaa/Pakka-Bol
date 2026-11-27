@@ -1238,11 +1238,14 @@ p {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--s-2);
-  padding: var(--s-3);
-  background: var(--pb-surface-2);
-  border: 1px solid var(--pb-border);
-  border-radius: var(--r-sm);
-  font-size: 14px;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--pb-border);
+  font-size: var(--t-meta);
+}
+
+.timeline-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 /* Skeletons */
