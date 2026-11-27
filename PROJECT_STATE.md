@@ -1,9 +1,9 @@
 # Pakka Bol — Project State
 
-- **Last Updated:** 2026-11-27 14:33 IST
-- **Current Design System:** v2.1 (Navy B2B SaaS Identity + Stage 2 Readiness Polish on branch `ui-redesign`)
-- **Current Checkpoint:** Stage 2 Readiness & Polish Pass Complete (`36/36` pytest passing)
-- **Git Branch:** `ui-redesign`
+- **Last Updated:** 2026-11-27 15:19 IST
+- **Current Design System:** v3 (Calm B2B Record UI on branch `ui-v3`, branched from `stable-before-ui-v3`)
+- **Current Checkpoint:** UI/UX V3 Complete (`36/36` pytest passing)
+- **Git Branch:** `ui-v3`
 
 ## File Map
 - `frontend/icons.svg` — 24x24 stroke icon sprite (14 symbols, referenced as `/static/icons.svg#...`)

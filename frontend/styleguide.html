@@ -12,21 +12,22 @@
       <svg class="pb-icon" width="18" height="18" aria-hidden="true"><use href="/static/icons.svg#info"></use></svg>
       <div class="pb-banner-body">
         <div class="pb-banner-title">Design reference, not part of the product flow</div>
-        <div>Static examples of Pakka Bol v2 tokens, components, Devanagari scaling, and voice UI states. All sample names and numbers below are illustrative examples only.</div>
+        <div>Static examples of Pakka Bol V3 tokens, 3-size typography, voice state badges, Devanagari scaling, and hairline subpanels. All sample names and numbers below are illustrative examples only.</div>
       </div>
     </div>
 
     <div class="page-header">
       <div>
-        <h1>Pakka Bol UI Style Guide</h1>
+        <h1>Pakka Bol UI V3 Style Guide</h1>
         <p class="page-subtitle">Design reference, not part of the product flow · Static token &amp; component sheet</p>
       </div>
     </div>
 
     <section class="pb-card">
-      <h2 class="pb-h2" style="margin-bottom: 12px;">Typography &amp; Devanagari Pairing</h2>
-      <p style="font-size: 14px;">14px pairing: <strong>Ramesh Traders</strong> / <strong lang="hi">रमेश ट्रेडर्स</strong> · <span class="tabular">₹12,000</span> · Challan <span class="tabular">104</span></p>
-      <p style="font-size: 16px; margin-bottom: 0;">16px pairing: <strong>Sharma Traders</strong> / <strong lang="hi">शर्मा ट्रेडर्स</strong> · <span class="tabular">₹86,000</span> · <span class="tabular">200 cartons</span></p>
+      <h2 class="pb-h2" style="margin-bottom: 12px;">3-Size Typography &amp; Devanagari Pairing</h2>
+      <p><span class="pb-digits-hero">24px Title / Hero Digits</span> · <span class="tabular">₹12,000</span> · <span class="tabular">Challan 104</span></p>
+      <p>16px Body: <strong>Ramesh Traders</strong> / <strong lang="hi">रमेश ट्रेडर्स</strong> · <span class="tabular">20 boxes</span></p>
+      <p class="pb-muted" style="font-size: var(--t-meta); margin-bottom: 0;">13px Meta / Label: Recorded today · 12:30 PM IST · Organised delivery record</p>
     </section>
 
     <section class="pb-card">
@@ -65,7 +66,7 @@
         </span>
       </div>
 
-      <div class="btn-row">
+      <div class="btn-row" style="margin-bottom: 16px;">
         <span class="pb-chip pb-chip-heard">Heard</span>
         <span class="pb-chip pb-chip-pending">Check spelling</span>
         <span class="pb-chip pb-chip-pending">Check</span>
@@ -74,10 +75,19 @@
         <span class="pb-chip">Default</span>
         <span class="pb-chip pb-chip-error">Error</span>
       </div>
+
+      <div class="btn-row">
+        <span class="pb-voice-state pb-voice-state-ready">Ready</span>
+        <span class="pb-voice-state pb-voice-state-listening">Listening</span>
+        <span class="pb-voice-state pb-voice-state-processing">Processing</span>
+        <span class="pb-voice-state pb-voice-state-check">Check</span>
+        <span class="pb-voice-state pb-voice-state-saved">Saved</span>
+        <span class="pb-voice-state pb-voice-state-error">Error</span>
+      </div>
     </section>
 
     <section class="pb-card">
-      <h2 class="pb-h2" style="margin-bottom: 12px;">Voice States (Static Reference Examples)</h2>
+      <h2 class="pb-h2" style="margin-bottom: 12px;">Voice States &amp; Hairline Subpanels (Static Reference Examples)</h2>
       <div class="statements-grid">
         <div class="pb-card pb-card-compact mic-stage" style="margin-bottom: 0;">
           <div class="mic-ring-wrap">
