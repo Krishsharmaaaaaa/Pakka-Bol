@@ -72,13 +72,13 @@ All environment variables are optional (see `.env.example`):
 |---|---|---|
 | `DATA_DIR` | `/app/data` (in Docker) / `./data` (local) | Directory storing SQLite file `pakkabol.db` |
 | `SUPPLIER_NAME` | `Demo Supplier` | Supplier name attached to new records |
-| `SEED_DEMO_DATA` | `false` | Set `true` to seed 2 demo records (`input_mode='seed'`) when DB is empty |
+| `SEED_DEMO_DATA` | `false` | Set `true` to seed 3 demo records (`input_mode='seed'`) when DB is empty |
 | `PORT` | `8000` | HTTP server port |
 | `WISPR_API_KEY` | *(empty)* | Unused in P0/P1; reserved for optional P2 adapter |
 
 ### Demo Data (`SEED_DEMO_DATA=true`)
 
-When `SEED_DEMO_DATA=true` and the database has zero rows, 2 demo records are inserted with `input_mode='seed'` and labelled **`Demo data (seed)`** in the UI. Seeded rows are **excluded from `/api/summary`** so demo data is never presented or counted as real deliveries.
+When `SEED_DEMO_DATA=true` and the database has zero rows, 3 demo records are inserted with `input_mode='seed'` (`DEMO-101` awaiting receiver, `DEMO-102` confirmed, `DEMO-103` 18-of-20 difference) and labelled **`Demo data (seed)`** in the UI. Seeded rows are **excluded from `/api/summary`** by default (`include_demo=false`) so demo data is never counted as real deliveries unless explicitly requested via `?include_demo=true`.
 
 ---
 
@@ -99,12 +99,13 @@ When `SEED_DEMO_DATA=true` and the database has zero rows, 2 demo records are in
   - Server-side validation (Pydantic + range/length checks, max 1000-char transcripts, server-derived `status`).
   - Parameterised SQLite queries (`PRAGMA foreign_keys = ON`).
   - XSS-safe DOM rendering (`textContent` only; no `innerHTML` with user data).
-  - Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy`).
+  - Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy`).
   - 128-bit `secrets.token_urlsafe(16)` receiver tokens, never exposed in list endpoints, single-response lock (`409 Conflict`), generic `404` for unknown tokens, minimum fields on `/api/receiver/{token}`.
+  - Per-process in-memory rate limiting (`60` requests/minute per client IP) applied strictly to receiver token endpoints (`GET /api/receiver/{token}` and `POST /api/receiver/{token}/respond`). Supplier endpoints and `/api/parse` are not rate-limited.
 - **Known limitations:**
   - Speech recognition errors on accents, background noise, and customer/brand names (mitigated by read-back + voice/tap correction).
   - No user accounts or authentication (single-supplier MVP).
-  - No rate limiting (deferred to P2).
+  - Rate limit is per-process in-memory; multi-worker deployments track limits per worker.
   - Receiver link does not verify identity; records are not legally binding certificates.
 
 ---
@@ -151,6 +152,18 @@ When `SEED_DEMO_DATA=true` and the database has zero rows, 2 demo records are in
 
 ---
 
+## 2-Minute Live Demo Script
+
+1. **0:00 — Problem & Dashboard:** Open `http://localhost:8000` in Chrome. Point out the 1-line summary (`"Record a delivery by voice. The receiver confirms or reports a difference."`), the single voice launcher card, and the 3 honest status tiles.
+2. **0:15 — Supplier Speaks:** Click **Record a delivery** → tap the mic and speak: `"Ramesh Traders ko 20 boxes deliver kiye, amount 12,000 rupees, challan number 104"`. Show the raw transcript under **Heard** with matched words highlighted, and the structured fields on the right.
+3. **0:40 — Voice Edit:** When Pakka Bol reads back the summary and asks `"Kya ye sahi hai?"`, reply `"Nahi, quantity 22 karo"`. Show the `Edited` chip with `(was: 20)` and the updated spoken read-back.
+4. **1:00 — Confirm & Share Link:** Say `"Haan"` to save. Copy the generated `/r/<token>` receiver link.
+5. **1:20 — Receiver Reports Discrepancy:** Open the receiver link in a second Chrome window on `localhost:8000`. Speak `"22 mein se 18 boxes aaye, 2 toote hue"` (or use the discrepancy button). Point out the live math preview (`"Supplied 22 boxes → You received 18 (-4)"`), plain read-back, and single-response lock.
+6. **1:45 — Two-Sided Record:** Switch back to the Supplier Dashboard and open the delivery detail page. Show the supplier's statement and receiver's statement side-by-side with IST timestamps, plus the `"identity not verified"` / `"not a legal certificate"` honesty labels.
+7. **2:00 — Close:** Highlight zero external dependencies, local SQLite persistence, and full typed/sample fallback when speech is unavailable.
+
+---
+
 ## Running Tests & Verification Results
 
 Run the automated test suite:
@@ -161,21 +174,8 @@ python -m pytest -v
 
 ### Automated Test Results (Observed)
 
-- **`python -m pytest -v`:** **35 passed** (`test_parser.py`, `test_replies.py`, `test_api.py`, `test_receiver.py`, `test_ui_static.py`, `test_design_tokens.py`) in `0.83s` (including persistence across app restarts, duplicate challan `409`, second receiver response `409`, unknown token `404`, security headers, seed summary exclusion, zero external URLs in frontend, SVG icon coverage, WCAG AA token contrast ratios, and full demo end-to-end API flow).
+- **`python -m pytest -v`:** **36 passed** (`35` core + `1` receiver rate-limit test across `test_parser.py`, `test_replies.py`, `test_api.py`, `test_receiver.py`, `test_ui_static.py`, `test_design_tokens.py`) in `1.60s` (including persistence across app restarts, duplicate challan `409`, second receiver response `409`, unknown token `404`, receiver rate limiting `429`, `Referrer-Policy: no-referrer` and CSP headers, seed summary exclusion, zero external URLs in frontend, SVG icon coverage, WCAG AA token contrast ratios, and full demo end-to-end API flow).
 - **Live `uvicorn` probe:** Started `backend.main:app` on `127.0.0.1:8021` and verified `200 OK` on `/api/health`, `/`, `/r/demo`, `/static/style.css`, `/static/icons.svg`, `/static/ui.js`, `/static/voice.js`, `/static/app.js`, `/static/receiver.js`, and `/static/styleguide.html`.
 - **Docker (`docker compose up --build` & clean-clone Docker test):** **BLOCKED / NOT VERIFIED** in this sandbox (`permission denied while trying to connect to the docker API at npipe:////./pipe/docker_engine`); `docker-compose config -q` passed static validation.
 
-### Manual Browser, Speech & Responsive Checklist (Team Must Verify Locally)
-
-| Check | Status | Notes |
-|---|---|---|
-| `docker compose up --build` on clean clone + restart persistence | NOT RUN (Docker blocked in sandbox) | Run locally with Docker Desktop running |
-| Typed E2E walkthrough + screenshots (`1440x900`, `1024x768`, `768x1024`, `360x800`) | NOT RUN (no headless browser in sandbox) | Verify Dashboard, New delivery, Deliveries, Detail, Receiver |
-| Quiet room live speech run (10 trials) | NOT RUN (no microphone) | Log recognition accuracy & failures in Chrome |
-| Noisy environment live speech run (10 trials) | NOT RUN (no microphone) | Verify read-back & voice/tap repair |
-| Mic permission denied -> recovery banner + typed fallback | NOT RUN (no browser/mic) | Test site permission block in Chrome |
-| Unsupported browser -> network/unsupported banner + typed + Sample sentence | NOT RUN (no browser) | Test in Firefox/Safari |
-| Two unclear replies -> Haan / Nahi buttons appear | NOT RUN (no microphone) | Test in Chrome |
-| Voice correction (`"Nahi, quantity 22 karo"`) & tap edit | NOT RUN (no microphone) | Verify read-back repeats with updated quantity |
-| Receiver voice confirm (`"maal mil gaya"`) & discrepancy (`"18 boxes aaye, 2 toote hue"`) in second browser window | NOT RUN (no microphone/browser) | Test two-window `localhost:8000` flow |
-| Keyboard navigation, focus rings, `200%` zoom, and zero horizontal scroll | NOT RUN (no browser) | Verify `documentElement.scrollWidth <= innerWidth` |
+See [docs/MANUAL_VOICE_CHECKLIST.md](docs/MANUAL_VOICE_CHECKLIST.md) for the full PASS / FAIL / NOT RUN manual browser & speech checklist.
