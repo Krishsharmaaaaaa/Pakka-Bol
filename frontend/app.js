@@ -12,6 +12,11 @@
     filterStatus: "",
     selectedDeliveryId: null,
     autoStartMic: false,
+    cachedSummary: null,
+    cachedDeliveries: null,
+    cachedDeliveriesByFilter: {},
+    listScrollY: 0,
+    restoreListScroll: false,
   };
 
   var viewRoot = document.getElementById("view-root");
@@ -105,9 +110,26 @@
     });
   }
 
+  function focusHeadingAfterNav() {
+    if (state.restoreListScroll) return;
+    var h1 = viewRoot.querySelector("h1");
+    if (h1 && typeof h1.focus === "function") {
+      h1.setAttribute("tabindex", "-1");
+      h1.focus({ preventScroll: true });
+    }
+  }
+
   function navigate(route, opts) {
     opts = opts || {};
     showError("");
+    if (state.route === "deliveries" && route === "detail") {
+      state.listScrollY = window.scrollY || window.pageYOffset || 0;
+    }
+    if (state.route === "detail" && route === "deliveries") {
+      state.restoreListScroll = true;
+    } else if (route !== "deliveries") {
+      state.restoreListScroll = false;
+    }
     if (
       window.PakkaVoice &&
       typeof window.PakkaVoice.stopAll === "function" &&
@@ -140,6 +162,7 @@
     } else if (state.route === "detail") {
       await renderDeliveryDetail(state.selectedDeliveryId);
     }
+    focusHeadingAfterNav();
   }
 
   function todayISTLabel() {
@@ -266,18 +289,171 @@
     ]);
   }
 
-  async function renderDashboard() {
-    viewRoot.appendChild(el("p", { className: "pb-muted", textContent: "Loading dashboard..." }));
-    try {
-      var results = await Promise.all([apiFetch("/api/summary"), apiFetch("/api/deliveries")]);
-      var summary = results[0];
-      var allDeliveries = results[1];
-      clearEl(viewRoot);
+  function drawDashboardContent(summary, allDeliveries) {
+    clearEl(viewRoot);
 
-      var totalText =
-        summary.total === 1
-          ? "1 delivery recorded"
-          : summary.total + " deliveries recorded";
+    viewRoot.appendChild(
+      el("div", { className: "page-header" }, [
+        el("div", {}, [
+          el("h1", { textContent: "Dashboard" }),
+          el("p", {
+            className: "page-subtitle",
+            textContent: "Record a delivery by voice. The receiver confirms or reports a difference.",
+          }),
+        ]),
+      ])
+    );
+
+    // Voice Launcher Card (does NOT auto-start recognition)
+    viewRoot.appendChild(
+      el(
+        "button",
+        {
+          type: "button",
+          className: "voice-launcher",
+          onClick: function () {
+            navigate("new", { autoStartMic: false });
+          },
+        },
+        [
+          el("span", { className: "launcher-mic-circle", "aria-hidden": "true" }, [
+            UI.icon("mic", 24),
+          ]),
+          el("div", {}, [
+            el("div", { className: "launcher-title", textContent: "Speak a delivery" }),
+            el("div", {
+              className: "launcher-hint",
+              textContent:
+                'Say: "Ramesh Traders ko 20 boxes deliver kiye, 12,000 rupees, challan 104"',
+            }),
+          ]),
+        ]
+      )
+    );
+
+    if (summary.total === 0 && allDeliveries.length === 0) {
+      viewRoot.appendChild(
+        UI.emptyState({
+          title: "Record your first delivery",
+          text: "Say the customer, quantity, amount and challan number. The receiver confirms with one link.",
+          actionLabel: "Speak a delivery",
+          actionIcon: "mic",
+          onAction: function () {
+            navigate("new", { autoStartMic: false });
+          },
+          steps: ["Speak it", "Check it", "Receiver confirms"],
+        })
+      );
+      return;
+    }
+
+    // 3 Stat Tiles
+    var awaitingRows = allDeliveries.filter(function (d) {
+      return d.status === "awaiting_receiver";
+    });
+    var oldestDays = null;
+    awaitingRows.forEach(function (d) {
+      var dw = d.days_waiting;
+      if (dw === null || dw === undefined) {
+        dw = Math.max(0, Math.floor((Date.now() - new Date(d.created_at).getTime()) / 86400000));
+      }
+      if (oldestDays === null || dw > oldestDays) oldestDays = dw;
+    });
+    var oldestCaption =
+      oldestDays !== null
+        ? "Oldest: " + (oldestDays === 0 ? "today" : oldestDays + (oldestDays === 1 ? " day" : " days"))
+        : "No pending links";
+
+    viewRoot.appendChild(
+      el("div", { className: "stats-grid-3" }, [
+        UI.statTile({
+          label: "Difference reported",
+          value: summary.discrepancy,
+          caption: summary.discrepancy > 0 ? "Review receiver notes" : "No differences",
+          primary: summary.discrepancy > 0,
+          onClick: function () {
+            navigate("deliveries", { filterStatus: "discrepancy" });
+          },
+        }),
+        UI.statTile({
+          label: "Awaiting receiver",
+          value: summary.awaiting_receiver,
+          caption: oldestCaption,
+          primary: summary.discrepancy === 0 && summary.awaiting_receiver > 0,
+          onClick: function () {
+            navigate("deliveries", { filterStatus: "awaiting_receiver" });
+          },
+        }),
+        UI.statTile({
+          label: "Receiver confirmed",
+          value: summary.receiver_confirmed,
+          caption: "Confirmed via link",
+          primary: false,
+          onClick: function () {
+            navigate("deliveries", { filterStatus: "receiver_confirmed" });
+          },
+        }),
+      ])
+    );
+
+    // Needs attention: discrepancies first, then awaiting, max 6
+    var discrepancies = allDeliveries.filter(function (d) {
+      return d.status === "discrepancy";
+    });
+    var attention = discrepancies.concat(awaitingRows).slice(0, 6);
+
+    viewRoot.appendChild(
+      el("section", { style: "margin-bottom: 24px;" }, [
+        el("div", { className: "pb-section-head" }, [
+          el("h2", { textContent: "Needs attention" }),
+          UI.button({
+            label: "View all",
+            variant: "ghost",
+            iconName: "chevron-right",
+            onClick: function () {
+              navigate("deliveries", { filterStatus: "" });
+            },
+          }),
+        ]),
+        attention.length
+          ? buildDeliveryRowsTable(attention, { includeWaiting: true, includeRecorded: false })
+          : el("div", { className: "pb-card pb-card-compact" }, [
+              el("p", {
+                className: "pb-muted",
+                style: "margin: 0;",
+                textContent: "No deliveries awaiting receiver response or reporting differences.",
+              }),
+            ]),
+      ])
+    );
+
+    // Recently confirmed: max 3, hidden when empty
+    var confirmed = allDeliveries
+      .filter(function (d) {
+        return d.status === "receiver_confirmed";
+      })
+      .slice(0, 3);
+    if (confirmed.length > 0) {
+      viewRoot.appendChild(
+        el("section", { style: "margin-bottom: 24px;" }, [
+          el("div", { className: "pb-section-head" }, [
+            el("h2", { textContent: "Recently confirmed" }),
+          ]),
+          buildDeliveryRowsTable(confirmed, { includeWaiting: false, includeRecorded: false }),
+        ])
+      );
+    }
+  }
+
+  async function renderDashboard() {
+    var hadCache = Boolean(state.cachedSummary && state.cachedDeliveries);
+    var prevSignature = hadCache
+      ? JSON.stringify([state.cachedSummary, state.cachedDeliveries])
+      : "";
+
+    if (hadCache) {
+      drawDashboardContent(state.cachedSummary, state.cachedDeliveries);
+    } else {
       viewRoot.appendChild(
         el("div", { className: "page-header" }, [
           el("div", {}, [
@@ -289,149 +465,26 @@
           ]),
         ])
       );
+      viewRoot.appendChild(UI.skeletonDashboard());
+    }
 
-      // Voice Launcher Card (does NOT auto-start recognition)
-      viewRoot.appendChild(
-        el(
-          "button",
-          {
-            type: "button",
-            className: "voice-launcher",
-            onClick: function () {
-              navigate("new", { autoStartMic: false });
-            },
-          },
-          [
-            el("span", { className: "launcher-mic-circle", "aria-hidden": "true" }, [
-              UI.icon("mic", 24),
-            ]),
-            el("div", {}, [
-              el("div", { className: "launcher-title", textContent: "Speak a delivery" }),
-              el("div", {
-                className: "launcher-hint",
-                textContent:
-                  'Say: "Ramesh Traders ko 20 boxes deliver kiye, 12,000 rupees, challan 104"',
-              }),
-            ]),
-          ]
-        )
-      );
-
-      if (summary.total === 0 && allDeliveries.length === 0) {
-        viewRoot.appendChild(
-          UI.emptyState({
-            title: "Record your first delivery",
-            text: "Say the customer, quantity, amount and challan number. The receiver confirms with one link.",
-            actionLabel: "Speak a delivery",
-            actionIcon: "mic",
-            onAction: function () {
-              navigate("new", { autoStartMic: false });
-            },
-            steps: ["Speak it", "Check it", "Receiver confirms"],
-          })
-        );
-        return;
-      }
-
-      // 3 Stat Tiles
-      var awaitingRows = allDeliveries.filter(function (d) {
-        return d.status === "awaiting_receiver";
-      });
-      var oldestDays = null;
-      awaitingRows.forEach(function (d) {
-        var dw = d.days_waiting;
-        if (dw === null || dw === undefined) {
-          dw = Math.max(0, Math.floor((Date.now() - new Date(d.created_at).getTime()) / 86400000));
-        }
-        if (oldestDays === null || dw > oldestDays) oldestDays = dw;
-      });
-      var oldestCaption =
-        oldestDays !== null
-          ? "Oldest: " + (oldestDays === 0 ? "today" : oldestDays + (oldestDays === 1 ? " day" : " days"))
-          : "No pending links";
-
-      viewRoot.appendChild(
-        el("div", { className: "stats-grid-3" }, [
-          UI.statTile({
-            label: "Difference reported",
-            value: summary.discrepancy,
-            caption: summary.discrepancy > 0 ? "Review receiver notes" : "No differences",
-            primary: summary.discrepancy > 0,
-            onClick: function () {
-              navigate("deliveries", { filterStatus: "discrepancy" });
-            },
-          }),
-          UI.statTile({
-            label: "Awaiting receiver",
-            value: summary.awaiting_receiver,
-            caption: oldestCaption,
-            primary: summary.discrepancy === 0 && summary.awaiting_receiver > 0,
-            onClick: function () {
-              navigate("deliveries", { filterStatus: "awaiting_receiver" });
-            },
-          }),
-          UI.statTile({
-            label: "Receiver confirmed",
-            value: summary.receiver_confirmed,
-            caption: "Confirmed via link",
-            primary: false,
-            onClick: function () {
-              navigate("deliveries", { filterStatus: "receiver_confirmed" });
-            },
-          }),
-        ])
-      );
-
-      // Needs attention: discrepancies first, then awaiting, max 6
-      var discrepancies = allDeliveries.filter(function (d) {
-        return d.status === "discrepancy";
-      });
-      var attention = discrepancies.concat(awaitingRows).slice(0, 6);
-
-      viewRoot.appendChild(
-        el("section", { style: "margin-bottom: 24px;" }, [
-          el("div", { className: "pb-section-head" }, [
-            el("h2", { textContent: "Needs attention" }),
-            UI.button({
-              label: "View all",
-              variant: "ghost",
-              iconName: "chevron-right",
-              onClick: function () {
-                navigate("deliveries", { filterStatus: "" });
-              },
-            }),
-          ]),
-          attention.length
-            ? buildDeliveryRowsTable(attention, { includeWaiting: true, includeRecorded: false })
-            : el("div", { className: "pb-card pb-card-compact" }, [
-                el("p", {
-                  className: "pb-muted",
-                  style: "margin: 0;",
-                  textContent: "No deliveries awaiting receiver response or reporting differences.",
-                }),
-              ]),
-        ])
-      );
-
-      // Recently confirmed: max 3, hidden when empty
-      var confirmed = allDeliveries
-        .filter(function (d) {
-          return d.status === "receiver_confirmed";
-        })
-        .slice(0, 3);
-      if (confirmed.length > 0) {
-        viewRoot.appendChild(
-          el("section", { style: "margin-bottom: 24px;" }, [
-            el("div", { className: "pb-section-head" }, [
-              el("h2", { textContent: "Recently confirmed" }),
-            ]),
-            buildDeliveryRowsTable(confirmed, { includeWaiting: false, includeRecorded: false }),
-          ])
-        );
+    try {
+      var results = await Promise.all([apiFetch("/api/summary"), apiFetch("/api/deliveries")]);
+      var summary = results[0];
+      var allDeliveries = results[1];
+      state.cachedSummary = summary;
+      state.cachedDeliveries = allDeliveries;
+      state.cachedDeliveriesByFilter[""] = allDeliveries;
+      if (state.route !== "dashboard") return;
+      var nextSignature = JSON.stringify([summary, allDeliveries]);
+      if (!hadCache || nextSignature !== prevSignature) {
+        drawDashboardContent(summary, allDeliveries);
       }
     } catch (err) {
-      clearEl(viewRoot);
-      showError(err.message);
+      if (!hadCache) {
+        clearEl(viewRoot);
+        showError(err.message);
+      }
     }
   }
 
