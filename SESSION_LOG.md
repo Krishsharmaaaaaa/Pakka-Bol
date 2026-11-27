@@ -1,7 +1,7 @@
 # Pakka Bol — Session Log
 
 ## 2026-11-27
-- **11:41 IST — Stage 1 Complete:** Inspected empty workspace `C:\Users\ns488\Downloads\PkkaBol`, confirmed Python 3.12.10, Git 2.55.0, Docker 29.9.3, docker-compose v5.7.1, WSL 3.0.5.0.
+- **11:41 IST — Stage 1 Complete:** Inspected empty workspace `<project-dir>`, confirmed Python 3.12.10, Git 2.55.0, Docker 29.9.3, docker-compose v5.7.1, WSL 3.0.5.0.
 - **11:42 IST — Stage 2 Approved:** Autonomous P0 execution authorized.
 - **11:44 IST — Stage 2 Infra Done:** Initialized Git on `main`, created Docker/repo config files, validated `docker-compose config`.
 - **11:46 IST — Stage 2 Backend Done:** Implemented `db.py`, `models.py`, `parser.py`, `replies.py`, `seed.py`, `main.py`. Fixed Devanagari word-boundary regex and `maal mil gaya` edit-vs-confirm precedence; 27/27 pytest tests passed.

@@ -16,8 +16,15 @@ env/
 # SQLite runtime data
 data/*
 !data/.gitkeep
+*.db
 
-# OS and editor noise
+# Local tunnels and editor/OS noise
+cloudflared*
+ngrok*
+.vscode/
+.idea/
+*.swp
+*.swo
 .DS_Store
 Thumbs.db
 *.log
